@@ -1,0 +1,22 @@
+flask>=2.3.0
+flask-login>=0.6.3
+flask-sqlalchemy>=3.1.0
+flask-wtf>=1.2.0
+python-dotenv>=1.0.0
+cryptography>=41.0.0
+openpyxl>=3.1.0
+opencv-python>=4.8.0
+face-recognition>=1.3.0
+numpy>=1.24.0
+matplotlib>=3.7.0
+dlib>=19.24.0
+
+# face_recognition imports this at module load, but it is not published to PyPI --
+# pip can only get it from GitHub. Without it, every face operation raises on import
+# (face_recognition swallows the error and prints an install hint instead).
+face_recognition_models @ git+https://github.com/ageitgey/face_recognition_models
+
+# face_recognition_models does `from pkg_resources import resource_filename`, and Python
+# 3.12+ venvs no longer ship setuptools. pkg_resources is dropped in setuptools 81, so
+# pin below that until face_recognition_models moves off it.
+setuptools>=68,<81

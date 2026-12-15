@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Records{% endblock %}
+
+{% block content %}
+<div class="card card-wide">
+  <h1 class="card-title"><i class="fa-solid fa-folder-open"></i> Attendance Records</h1>
+  <p class="card-subtitle">
+    Every saved attendance file, newest first. Entries with a subject were recorded by an
+    earlier version of the system, before attendance became per-day.
+  </p>
+
+  {% if entries %}
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Class</th>
+          <th>Subject</th>
+          <th>File</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td>{{ entry.date }}</td>
+          <td>{{ entry.batch }}</td>
+          <td>{{ entry.subject if entry.subject else '—' }}</td>
+          <td class="muted">{{ entry.path }}</td>
+          <td>
+            <a class="btn btn-outline btn-small"
+               href="{{ url_for('attendance_file', file=entry.path) }}">View</a>
+            <a class="btn btn-outline btn-small"
+               href="{{ url_for('download_attendance_report', file=entry.path, format='csv') }}">CSV</a>
+            <a class="btn btn-outline btn-small"
+               href="{{ url_for('download_attendance_report', file=entry.path, format='xlsx') }}">XLSX</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">No attendance files yet.</p>
+  {% endif %}
+
+  <div class="btn-group">
+    <a href="{{ url_for('attendance_report') }}" class="btn btn-primary">
+      <i class="fa-solid fa-chart-line"></i> Back to Dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Face Recognition Attendance System{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.0/css/all.min.css">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="navbar">
+    <a href="{{ url_for('home') }}" class="navbar-brand">
+      AttendanceAI
+      <span class="navbar-tagline">Face recognition attendance &amp; analytics</span>
+    </a>
+
+    <nav class="navbar-links">
+      <a href="{{ url_for('home') }}">Home</a>
+
+      {% if current_user.is_authenticated %}
+      <a href="{{ url_for('take_attendance') }}">Attendance</a>
+      {% if current_user.role == 'Admin' %}
+      <a href="{{ url_for('attendance_report') }}">Dashboard</a>
+      <a href="{{ url_for('attendance_archive') }}">Records</a>
+      <a href="{{ url_for('list_students') }}">Students</a>
+      {% endif %}
+      <a href="{{ url_for('change_password') }}">Change Password</a>
+
+      <span class="navbar-user">
+        <strong>{{ current_user.username }}</strong>
+        <span class="role-badge">{{ current_user.role }}</span>
+      </span>
+      <a href="{{ url_for('logout') }}" class="navbar-cta">Logout</a>
+      {% else %}
+      <a href="{{ url_for('login') }}" class="navbar-cta">Login</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="main-content">
+    <div class="page-shell">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flash-messages">
+        {% for category, message in messages %}
+        <div class="flash-msg {{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="footer">
+    &copy; {{ current_year|default(2026) }} AttendanceAI — Secure attendance capture, reporting, and analytics.
+  </footer>
+
+  <script>
+    // Show/hide toggle for password inputs. The button is injected here rather than written
+    // into each template so that with JavaScript disabled there is no dead control on screen --
+    // the field just stays masked, which is the safe default.
+    document.querySelectorAll(".password-field").forEach(function (field) {
+      const input = field.querySelector("input[type='password']");
+      if (!input) {
+        return;
+      }
+
+      const button = document.createElement("button");
+      // Inside a <form>, a button with no type submits it. Without this, clicking "show"
+      // would post the login form instead of revealing the password.
+      button.type = "button";
+      button.className = "password-toggle";
+      button.innerHTML = "<i class='fa-solid fa-eye'></i>";
+      button.setAttribute("aria-label", "Show password");
+      button.title = "Show password";
+
+      button.addEventListener("click", function () {
+        const revealed = input.type === "text";
+        input.type = revealed ? "password" : "text";
+        button.innerHTML = revealed
+          ? "<i class='fa-solid fa-eye'></i>"
+          : "<i class='fa-solid fa-eye-slash'></i>";
+        const label = revealed ? "Show password" : "Hide password";
+        button.setAttribute("aria-label", label);
+        button.title = label;
+        // Clicking moves focus to the button; hand it back so typing can continue.
+        input.focus();
+      });
+
+      field.appendChild(button);
+    });
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}AttendanceAI — Home{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <div class="hero-eyebrow"><i class="fa-solid fa-bolt"></i> Face recognition + active liveness</div>
+
+  <img src="{{ url_for('static', filename='face-scanner.gif') }}" alt="Face Recognition" class="hero-visual" />
+
+  <h1 class="hero-title">Attendance that takes <span class="grad">seconds</span>, not roll calls</h1>
+  <p class="hero-subtitle">Start one session and let students walk up. Each recognized face is filed under their own class automatically — no batch or subject to pick.</p>
+
+  <div class="btn-group btn-group-inline">
+    <a href="{{ url_for('take_attendance') }}" class="btn btn-success btn-auto">
+      <i class="fas fa-camera"></i> Take Attendance
+    </a>
+    {% if current_user.is_authenticated and current_user.role == 'Admin' %}
+    <a href="{{ url_for('attendance_report') }}" class="btn btn-primary btn-auto">
+      <i class="fas fa-chart-line"></i> Dashboard
+    </a>
+    {% endif %}
+  </div>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <div class="feature-icon"><i class="fa-solid fa-id-badge"></i></div>
+      <div class="feature-title">Recognized, then routed</div>
+      <div class="feature-copy">A student is identified from the live feed and recorded against their own class.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon"><i class="fa-solid fa-eye"></i></div>
+      <div class="feature-title">Optional liveness</div>
+      <div class="feature-copy">Enable a randomized blink, smile, or turn challenge when sessions run unsupervised.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon"><i class="fa-solid fa-chart-pie"></i></div>
+      <div class="feature-title">Live dashboard</div>
+      <div class="feature-copy">Today's numbers, attendance rates per student, history, and trends.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

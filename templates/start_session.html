@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Start Attendance Session{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h1 class="card-title"><i class="fa-solid fa-camera"></i> Start Attendance Session</h1>
+  <p class="card-subtitle">{{ today.strftime('%A, %d %B %Y') }}</p>
+
+  <div class="info-tile-grid">
+    <div class="info-tile">
+      <div class="info-label">Registered Students</div>
+      <div class="info-value">{{ total_students }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Location Check</div>
+      <div class="info-value">{{ 'Required' if geofence_enabled else 'Off' }}</div>
+    </div>
+  </div>
+
+  <p class="card-subtitle" style="margin-top:1rem;">
+    There's nothing to choose. Anyone recognized is marked present for today and filed under
+    their own class. Students already marked today are simply skipped, so it's safe to run
+    this more than once.
+  </p>
+
+  <form method="POST" action="{{ url_for('start_attendance') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="btn-group">
+      <button type="submit" class="btn btn-success">
+        <i class="fa-solid fa-play"></i> Start Session
+      </button>
+      <a href="{{ url_for('home') }}" class="btn btn-outline">
+        <i class="fa-solid fa-arrow-left"></i> Back
+      </a>
+    </div>
+  </form>
+</div>
+{% endblock %}

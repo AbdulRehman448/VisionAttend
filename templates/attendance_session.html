@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Session{% endblock %}
+
+{% block content %}
+<div class="card card-wide" style="max-width: 1100px;">
+  <div class="session-grid">
+    <div class="session-video-panel">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="capture-canvas" style="display:none;"></canvas>
+    </div>
+
+    <div class="session-info">
+      <div>
+        <p class="session-eyebrow">Live Session</p>
+        <h1 class="card-title" style="text-align:left; margin-bottom:0.25rem;">Attendance Session</h1>
+        <p class="card-subtitle" style="text-align:left; margin-bottom:0;">
+          {{ today.strftime('%A, %d %B %Y') }} — each student is filed under their own class
+        </p>
+      </div>
+
+      <div class="status-panel">
+        <div class="status-label">Status</div>
+        <p id="status-message" class="status-message">Requesting camera access...</p>
+        <p id="recognized-student" class="status-sub">No student recognized yet.</p>
+      </div>
+
+      <div class="info-tile-grid">
+        <div class="info-tile">
+          <div class="info-label">Registered Students</div>
+          <div class="info-value">{{ total_students }}</div>
+        </div>
+        <div class="info-tile">
+          <div class="info-label">Checked In</div>
+          <div class="info-value" id="checked-in-count">0</div>
+        </div>
+      </div>
+
+      <div class="status-panel">
+        <div class="status-label">This session</div>
+        <ul id="checked-in-list" class="checkin-list">
+          <li class="muted">Nobody checked in yet.</li>
+        </ul>
+      </div>
+
+      <div class="btn-group">
+        <button id="finish-button" type="button" class="btn btn-success">
+          <i class="fa-solid fa-flag-checkered"></i> End Session
+        </button>
+        <a href="{{ url_for('take_attendance') }}" class="btn btn-outline">
+          <i class="fa-solid fa-arrow-left"></i> Back
+        </a>
+      </div>
+
+      <p class="card-subtitle" style="margin:0;">
+        Check-ins are saved the moment they happen — ending the session just closes the camera.
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    const attendanceToken = "{{ attendance_token }}";
+    const frameIntervalMs = {{ frame_interval_ms }};
+    const geofenceEnabled = {{ 'true' if geofence_enabled else 'false' }};
+    const videoElement = document.getElementById("camera-feed");
+    const canvasElement = document.getElementById("capture-canvas");
+    const statusMessageElement = document.getElementById("status-message");
+    const recognizedStudentElement = document.getElementById("recognized-student");
+    const checkedInCountElement = document.getElementById("checked-in-count");
+    const checkedInListElement = document.getElementById("checked-in-list");
+    const finishButton = document.getElementById("finish-button");
+
+    let mediaStream = null;
+    let captureTimer = null;
+    let isProcessingFrame = false;
+    let isFinishing = false;
+
+    function setStatus(message, recognizedStudent = null) {
+      statusMessageElement.textContent = message;
+      recognizedStudentElement.textContent = recognizedStudent
+        ? `Recognized student: ${recognizedStudent}`
+        : "No student recognized yet.";
+    }
+
+    function renderCheckedIn(entries) {
+      checkedInListElement.replaceChildren();
+
+      if (!entries || entries.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "muted";
+        empty.textContent = "Nobody checked in yet.";
+        checkedInListElement.append(empty);
+        return;
+      }
+
+      // Built with textContent rather than innerHTML: student names come from the database
+      // and must never be interpreted as markup.
+      for (const entry of entries) {
+        const item = document.createElement("li");
+        const who = document.createElement("strong");
+        who.textContent = entry.name;
+        const detail = document.createElement("span");
+        detail.className = "muted";
+        detail.textContent = ` — ${entry.batch} at ${entry.time}`;
+        item.append(who, detail);
+        checkedInListElement.append(item);
+      }
+    }
+
+    async function startCamera() {
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" },
+          audio: false,
+        });
+        videoElement.srcObject = mediaStream;
+        setStatus("Camera ready. Looking for face...");
+        startFrameLoop();
+      } catch (error) {
+        setStatus("Camera access was denied or is unavailable.");
+      }
+    }
+
+    function verifyLocation() {
+      if (!("geolocation" in navigator)) {
+        setStatus("This browser can't provide location, and location verification is required here.");
+        return;
+      }
+
+      setStatus("Checking your location...");
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            const response = await fetch("/api/verify_location", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                attendance_token: attendanceToken,
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+              }),
+            });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== "success") {
+              setStatus(payload.message || "Location check failed.");
+              return;
+            }
+            startCamera();
+          } catch (error) {
+            setStatus("Location check failed. Please try again.");
+          }
+        },
+        () => {
+          setStatus(
+            "Location access was denied or unavailable. If this page isn't loaded over " +
+            "HTTPS (or localhost), browsers block location access entirely -- check with your admin."
+          );
+        }
+      );
+    }
+
+    function stopCamera() {
+      if (captureTimer) {
+        clearInterval(captureTimer);
+        captureTimer = null;
+      }
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+    }
+
+    function startFrameLoop() {
+      captureTimer = window.setInterval(async () => {
+        if (isProcessingFrame || isFinishing) {
+          return;
+        }
+
+        if (!videoElement.videoWidth || !videoElement.videoHeight) {
+          return;
+        }
+
+        isProcessingFrame = true;
+        try {
+          canvasElement.width = videoElement.videoWidth;
+          canvasElement.height = videoElement.videoHeight;
+          const context = canvasElement.getContext("2d");
+          context.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+
+          const imageData = canvasElement.toDataURL("image/jpeg", 0.8);
+          const response = await fetch("/api/process_frame", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              attendance_token: attendanceToken,
+              image_data: imageData,
+            }),
+          });
+
+          const payload = await response.json();
+          if (!response.ok || payload.status !== "success") {
+            setStatus(payload.message || "Failed to process frame.");
+            return;
+          }
+
+          setStatus(payload.message, payload.recognized_student);
+          if (typeof payload.checked_in_count === "number") {
+            checkedInCountElement.textContent = String(payload.checked_in_count);
+          }
+          renderCheckedIn(payload.checked_in);
+        } catch (error) {
+          setStatus("Frame processing failed. Please try again.");
+        } finally {
+          isProcessingFrame = false;
+        }
+      }, frameIntervalMs);
+    }
+
+    async function finalizeAttendance() {
+      if (isFinishing) {
+        return;
+      }
+
+      isFinishing = true;
+      finishButton.disabled = true;
+      setStatus("Ending session...");
+
+      try {
+        const response = await fetch("/api/end_session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            attendance_token: attendanceToken,
+          }),
+        });
+
+        const payload = await response.json();
+        if (!response.ok || payload.status !== "success") {
+          throw new Error(payload.message || "Failed to end the session.");
+        }
+
+        stopCamera();
+        window.location.href = payload.next_url;
+      } catch (error) {
+        // Check-ins are already saved server-side, so a failure here only means the camera
+        // is still running -- nothing has been lost.
+        setStatus(error.message || "Failed to end the session.");
+        finishButton.disabled = false;
+        isFinishing = false;
+      }
+    }
+
+    finishButton.addEventListener("click", finalizeAttendance);
+    window.addEventListener("beforeunload", stopCamera);
+
+    if (geofenceEnabled) {
+      verifyLocation();
+    } else {
+      startCamera();
+    }
+  </script>
+{% endblock %}
