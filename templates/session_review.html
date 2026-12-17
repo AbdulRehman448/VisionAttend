@@ -151,4 +151,19 @@
   <p>This session is already completed.</p>
   {% endif %}
 </div>
+
+{% if current_user.role == 'Admin' %}
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Delete Session</h2>
+  <form
+    method="post"
+    action="{{ url_for('delete_session', session_id=class_session.id) }}"
+    onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="next" value="{{ url_for('daily_attendance') }}" />
+    <button type="submit" class="btn btn-danger btn-auto">Delete Session</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}
