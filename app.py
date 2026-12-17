@@ -1271,108 +1271,26 @@ def monthly_report_export():
 
 
 @app.route("/attendance_report/day")
-@login_required
+@admin_required
 def attendance_day():
-    """Full present/absent roster for one batch on one day, derived from check-ins."""
-    batch_name = request.args.get("batch", "").strip()
-    day = _parse_date_arg(request.args.get("date"), None)
-    if batch_name not in BATCHES or day is None:
-        abort(404)
-
-    batch = db.session.execute(db.select(Batch).where(Batch.name == batch_name)).scalar_one_or_none()
-    if batch is None:
-        abort(404)
-
-    records = {
-        r.student_id: r.check_in_time
-        for r in db.session.execute(
-            db.select(AttendanceRecord).where(AttendanceRecord.date == day)
-        ).scalars()
-    }
-
-    roster = sorted(batch.students, key=lambda s: s.name)
-    body_rows = [
-        [s.name, "Present", records[s.id]] if s.id in records else [s.name, "Absent", "--"]
-        for s in roster
-    ]
-    present_count = sum(1 for row in body_rows if row[1] == "Present")
-
-    return render_template(
-        "attendance_report.html",
-        header=["Name", "Status", "Time"],
-        rows=body_rows,
-        summary={"Total": len(roster), "Present": present_count,
-                 "Absent": len(roster) - present_count},
-        title=f"{batch_name} — {day.isoformat()}",
-        file=_attendance_csv_relpath(batch_name, day),
-    )
+    """Redirect legacy day-report links to the session-based daily report."""
+    return redirect(url_for("daily_attendance", date=request.args.get("date", "")))
 
 
 @app.route("/attendance_report/file")
-@login_required
+@admin_required
 def attendance_file():
-    """View a single attendance CSV on disk, including subject-named files written by
-    earlier versions of the app."""
-    file_path = request.args.get("file", "")
-    abs_file = _resolve_attendance_file(file_path)
-    if abs_file is None:
-        abort(404)
-
-    with open(abs_file, newline='') as csvfile:
-        reader = csv.reader(csvfile)
-        rows = list(reader)
-
-    # The last 3 rows are always [blank separator, totals header, totals values] (see writer above)
-    filtered_rows = rows[:-3] if len(rows) > 3 else rows
-    header = filtered_rows[0] if filtered_rows else []
-    body_rows = filtered_rows[1:] if len(filtered_rows) > 1 else []
-
-    # Calculate the summary
-    total_students = len(body_rows)
-    present_count = sum(1 for row in body_rows if 'Present' in row)
-    absent_count = sum(1 for row in body_rows if 'Absent' in row)
-
-    summary = {
-        'Total': total_students,
-        'Present': present_count,
-        'Absent': absent_count
-    }
-
-    return render_template(
-        'attendance_report.html', header=header, rows=body_rows, summary=summary,
-        title=os.path.relpath(abs_file, ATTENDANCE_ROOT), file=file_path,
-    )
+    """Redirect legacy file reports to the current session-based report."""
+    flash("File-based attendance reports are no longer used.", "info")
+    return redirect(url_for("daily_attendance"))
 
 
 @app.route("/attendance_report/download")
-@login_required
+@admin_required
 def download_attendance_report():
-    file_path = request.args.get("file", "")
-    fmt = request.args.get("format", "csv")
-    abs_file = _resolve_attendance_file(file_path)
-    if abs_file is None:
-        abort(404)
-
-    base_name = os.path.splitext(os.path.basename(abs_file))[0]
-
-    with open(abs_file, newline='') as csvfile:
-        rows = list(csv.reader(csvfile))
-
-    if fmt == "xlsx":
-        buffer = _rows_to_xlsx(rows)
-        return send_file(
-            buffer, as_attachment=True, download_name=f"{base_name}.xlsx", mimetype=XLSX_MIMETYPE
-        )
-
-    if fmt == "csv":
-        # Re-serialized through _rows_to_csv_buffer (not streamed raw) so the formula-injection
-        # guard is applied to the downloaded file.
-        buffer = _rows_to_csv_buffer(rows)
-        return send_file(
-            buffer, as_attachment=True, download_name=f"{base_name}.csv", mimetype="text/csv"
-        )
-
-    abort(400)
+    """Redirect legacy file downloads to the current daily CSV export."""
+    flash("File-based attendance exports are no longer used.", "info")
+    return redirect(url_for("daily_attendance_export"))
 
 @app.route('/view_analytics')
 @admin_required
@@ -1385,42 +1303,8 @@ def view_analytics():
 @app.route('/attendance_archive')
 @admin_required
 def attendance_archive():
-    """Browse every attendance CSV on disk, newest first.
-
-    Includes the subject-named files written by earlier versions ("Math_2025-05-24.csv")
-    alongside the current daily files ("2026-07-31.csv"), so historical records stay
-    readable even though subjects are no longer part of the flow.
-    """
-    entries = []
-    for dirpath, _dirnames, filenames in os.walk(ATTENDANCE_ROOT):
-        for filename in filenames:
-            if not filename.endswith('.csv'):
-                continue
-
-            rel_path = os.path.relpath(os.path.join(dirpath, filename), ATTENDANCE_ROOT)
-            parts = rel_path.split(os.sep)
-            if len(parts) < 3:
-                continue
-
-            batch_name, month_name = parts[0], parts[1]
-            stem = os.path.splitext(filename)[0]
-
-            # Current format is "<date>.csv"; the legacy one is "<Subject>_<date>.csv".
-            if "_" in stem:
-                subject, _, date_part = stem.partition("_")
-            else:
-                subject, date_part = None, stem
-
-            entries.append({
-                "path": rel_path,
-                "batch": batch_name,
-                "month": month_name,
-                "subject": subject,
-                "date": date_part,
-            })
-
-    entries.sort(key=lambda row: (row["date"], row["batch"], row["subject"] or ""), reverse=True)
-    return render_template('attendance_archive.html', entries=entries)
+    """Redirect the legacy archive to the session-based daily report."""
+    return redirect(url_for("daily_attendance"))
 
 
 @app.route('/subjects')
