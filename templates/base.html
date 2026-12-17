@@ -21,7 +21,19 @@
       </span>
     </a>
 
-    <nav class="navbar-links">
+    <button
+      class="navbar-toggle"
+      type="button"
+      aria-controls="navbar-links"
+      aria-expanded="false"
+      aria-label="Open navigation menu"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+
+    <nav class="navbar-links" id="navbar-links">
       <a href="{{ url_for('home') }}" class="{% if request.endpoint == 'home' %}active{% endif %}">Home</a>
 
       {% if current_user.is_authenticated %}
@@ -108,6 +120,41 @@
   </footer>
 
   <script>
+    const navbarToggle = document.querySelector(".navbar-toggle");
+    const navbarLinks = document.querySelector(".navbar-links");
+
+    function setNavbarOpen(isOpen) {
+      navbarLinks.classList.toggle("is-open", isOpen);
+      navbarToggle.setAttribute("aria-expanded", String(isOpen));
+      navbarToggle.setAttribute(
+        "aria-label",
+        isOpen ? "Close navigation menu" : "Open navigation menu"
+      );
+    }
+
+    navbarToggle.addEventListener("click", function () {
+      setNavbarOpen(navbarToggle.getAttribute("aria-expanded") !== "true");
+    });
+
+    navbarLinks.addEventListener("click", function (event) {
+      if (event.target.closest("a") && window.matchMedia("(max-width: 768px)").matches) {
+        setNavbarOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && navbarToggle.getAttribute("aria-expanded") === "true") {
+        setNavbarOpen(false);
+        navbarToggle.focus();
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 768 && navbarToggle.getAttribute("aria-expanded") === "true") {
+        setNavbarOpen(false);
+      }
+    });
+
     document.querySelectorAll(".flash-msg").forEach(function (message) {
       const dismissButton = message.querySelector(".flash-dismiss");
       let removalTimer;
