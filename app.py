@@ -90,7 +90,6 @@ BATCHES = ['BatchA', 'BatchB']
 # Subjects are no longer part of the attendance flow -- kept only so the legacy report
 # viewer can still make sense of CSVs written by earlier versions, which were named
 # "<Subject>_<date>.csv".
-LEGACY_SUBJECTS = ['Math', 'Science', 'English']
 
 MONTHS = {
     1: "January", 2: "February", 3: "March", 4: "April",
