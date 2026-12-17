@@ -69,7 +69,7 @@ GEOFENCE_LATITUDE = float(_geofence_lat_env) if GEOFENCE_ENABLED else None
 GEOFENCE_LONGITUDE = float(_geofence_lon_env) if GEOFENCE_ENABLED else None
 GEOFENCE_RADIUS_METERS = float(os.environ.get("GEOFENCE_RADIUS_METERS", "150"))
 
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + os.path.join(BASE_DIR, "attendance.db")
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL") or "sqlite:///" + os.path.join(BASE_DIR, "attendance.db")
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db.init_app(app)
 
@@ -124,6 +124,7 @@ BLINK_FRAMES = 3
 # encoding (system-wide, not just the current batch); the closest one wins if it's within
 # this Euclidean-distance tolerance. Lower = stricter (fewer false matches, more false rejects).
 FACE_MATCH_TOLERANCE = 0.55
+UNCERTAIN_MATCH_TOLERANCE = 0.65
 
 # Active liveness: each student is assigned one of these challenges at random the
 # first time they're seen in a session, so an attacker can't know in advance which
@@ -349,6 +350,22 @@ def initialize_database():
 
         for batch_name in BATCHES:
             get_or_create_batch(batch_name)
+
+        if not db.session.execute(db.select(Subject)).first():
+            default_subjects = [
+                ("CS-301", "Artificial Intelligence"),
+                ("CS-302", "Machine Learning"),
+                ("CS-303", "Computer Vision"),
+                ("CS-304", "Database Systems"),
+                ("CS-305", "Operating Systems"),
+                ("CS-306", "Computer Networks"),
+                ("CS-307", "Software Engineering"),
+                ("CS-308", "Data Structures & Algorithms"),
+            ]
+            db.session.add_all(
+                Subject(subject_code=code, subject_name=name)
+                for code, name in default_subjects
+            )
 
         if not db.session.execute(db.select(User)).first():
             admin = User(username="admin", role="Admin")
@@ -1335,6 +1352,51 @@ def attendance_archive():
 
     entries.sort(key=lambda row: (row["date"], row["batch"], row["subject"] or ""), reverse=True)
     return render_template('attendance_archive.html', entries=entries)
+
+
+@app.route('/subjects')
+@admin_required
+def list_subjects():
+    subjects = db.session.execute(
+        db.select(Subject).order_by(Subject.subject_code)
+    ).scalars().all()
+    return render_template('subjects.html', subjects=subjects)
+
+
+@app.route('/subjects/new', methods=['POST'])
+@admin_required
+def new_subject():
+    subject_code = request.form.get('subject_code', '').strip().upper()
+    subject_name = request.form.get('subject_name', '').strip()
+    if not subject_code or not subject_name:
+        flash("Please enter both a subject code and name.", "error")
+        return redirect(url_for('list_subjects'))
+
+    duplicate = db.session.execute(
+        db.select(Subject).where(Subject.subject_code == subject_code)
+    ).scalar_one_or_none()
+    if duplicate:
+        flash(f"A subject with code '{subject_code}' already exists.", "error")
+        return redirect(url_for('list_subjects'))
+
+    db.session.add(Subject(subject_code=subject_code, subject_name=subject_name))
+    db.session.commit()
+    flash(f"Added subject {subject_code}.", "success")
+    return redirect(url_for('list_subjects'))
+
+
+@app.route('/subjects/<int:subject_id>/toggle', methods=['POST'])
+@admin_required
+def toggle_subject(subject_id):
+    subject = db.session.get(Subject, subject_id)
+    if subject is None:
+        abort(404)
+
+    subject.is_active = not subject.is_active
+    db.session.commit()
+    status = "activated" if subject.is_active else "deactivated"
+    flash(f"{subject.subject_code} {status}.", "success")
+    return redirect(url_for('list_subjects'))
 
 
 @app.route('/students')
