@@ -88,38 +88,14 @@ select:focus-visible {
 .navbar-brand {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
   text-decoration: none;
-  font-weight: 800;
-  font-size: 1.15rem;
 }
 
 .navbar-logo {
   display: block;
-  width: 52px;
-  height: 40px;
+  width: 112px;
+  height: auto;
   object-fit: contain;
-}
-
-.navbar-brand-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-
-.navbar-brand-name {
-  background: linear-gradient(135deg, var(--primary), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-
-.navbar-tagline {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--neutral-light);
-  -webkit-text-fill-color: var(--neutral-light);
 }
 
 .navbar-links {
@@ -883,8 +859,8 @@ textarea {
     padding: 0.75rem 1rem;
   }
 
-  .navbar-brand {
-    font-size: 1.05rem;
+  .navbar-logo {
+    width: 96px;
   }
 
   .navbar-links {
