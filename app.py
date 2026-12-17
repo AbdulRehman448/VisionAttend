@@ -876,6 +876,12 @@ def api_process_frame():
     if session is None:
         return jsonify(status="error", message="This attendance session has expired. Please restart."), 404
 
+    class_session_id = session["class_session_id"]
+    class_session = db.session.get(ClassSession, class_session_id)
+    if class_session is None or class_session.status != "active":
+        ACTIVE_SESSIONS.pop(token, None)
+        return jsonify(status="error", message="This class session is no longer active."), 409
+
     if not session.get("location_verified"):
         return jsonify(status="error", message="Location not verified for this session yet."), 403
 
@@ -900,7 +906,6 @@ def api_process_frame():
     match_pool_names = session["match_pool_names"]
     liveness_status = session["liveness_status"]
     checked_in = session["checked_in"]
-    class_session_id = session["class_session_id"]
 
     face_locations = face_recognition.face_locations(rgb_frame)
     face_encodings = face_recognition.face_encodings(rgb_frame, face_locations)
@@ -1204,6 +1209,10 @@ def cancel_session(session_id):
     except ValueError as error:
         flash(f"Could not cancel session: {error}", "error")
         return redirect(url_for('review_session', session_id=session_id))
+
+    for token, active_session in list(ACTIVE_SESSIONS.items()):
+        if active_session.get("class_session_id") == session_id:
+            ACTIVE_SESSIONS.pop(token, None)
 
     flash("Session cancelled. No absences were recorded.", "success")
     return redirect(url_for('take_attendance'))
