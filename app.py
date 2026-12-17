@@ -1050,6 +1050,23 @@ def cancel_session(session_id):
     return redirect(url_for('take_attendance'))
 
 
+@app.route('/sessions/<int:session_id>/delete', methods=['POST'])
+@admin_required
+def delete_session(session_id):
+    class_session = db.session.get(ClassSession, session_id)
+    if class_session is None:
+        abort(404)
+
+    db.session.delete(class_session)
+    db.session.commit()
+    flash("Class session and its linked records deleted.", "success")
+
+    next_target = request.form.get('next')
+    if _is_safe_redirect_target(next_target):
+        return redirect(next_target)
+    return redirect(url_for('daily_attendance'))
+
+
 @app.route("/attendance_report")
 @admin_required
 def attendance_report():
@@ -1305,6 +1322,20 @@ def toggle_subject(subject_id):
     db.session.commit()
     status = "activated" if subject.is_active else "deactivated"
     flash(f"{subject.subject_code} {status}.", "success")
+    return redirect(url_for('list_subjects'))
+
+
+@app.route('/subjects/<int:subject_id>/delete', methods=['POST'])
+@admin_required
+def delete_subject(subject_id):
+    subject = db.session.get(Subject, subject_id)
+    if subject is None:
+        abort(404)
+
+    subject_code = subject.subject_code
+    db.session.delete(subject)
+    db.session.commit()
+    flash(f"Deleted subject {subject_code} and its linked sessions and records.", "success")
     return redirect(url_for('list_subjects'))
 
 
