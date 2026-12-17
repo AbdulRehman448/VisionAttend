@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Daily Attendance{% endblock %}
+
+{% block content %}
+<div class="card card-wide">
+  <h1 class="card-title" style="text-align:left;">Daily Attendance</h1>
+  <form method="get" action="{{ url_for('daily_attendance') }}" class="btn-group">
+    <div>
+      <label for="report-date">Date</label>
+      <input id="report-date" type="date" name="date" value="{{ target_date.isoformat() }}" required>
+    </div>
+    <div>
+      <label for="subject-filter">Subject</label>
+      <select id="subject-filter" name="subject_id">
+        <option value="">All subjects</option>
+        {% for subject in subjects %}
+        <option value="{{ subject.id }}" {% if selected_subject_id == subject.id %}selected{% endif %}>
+          {{ subject.subject_code }} — {{ subject.subject_name }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary btn-auto">Apply Filters</button>
+    <a class="btn btn-outline btn-auto" href="{{ export_url }}">Export CSV</a>
+  </form>
+</div>
+
+{% if data.sessions %}
+  {% for block in data.sessions %}
+  {% set session = block.session %}
+  <div class="card card-wide">
+    <h2 class="card-title" style="text-align:left;">
+      {{ block.subject.subject_code }} — {{ block.subject.subject_name }}
+    </h2>
+    <p class="card-subtitle" style="text-align:left;">
+      {{ session.session_date.strftime('%A, %d %B %Y') }} ·
+      {{ session.start_time }}{% if session.end_time %} – {{ session.end_time }}{% endif %}
+      · <span class="role-badge">{{ session.status }}</span>
+    </p>
+    <p class="card-subtitle" style="text-align:left;">
+      Present: {{ block.present_count }} · Absent: {{ block.absent_count }} · Unmarked: {{ block.unmarked_count }}
+    </p>
+
+    <div class="table-container">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Status</th>
+            <th>Check-in time</th>
+            <th>Confidence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in block.rows %}
+          <tr>
+            <td>{{ row.student.name }}</td>
+            <td><span class="role-badge">{{ row.status }}</span></td>
+            <td>{{ row.check_in_time }}</td>
+            <td>{{ row.confidence|round(4) if row.confidence is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <a class="btn btn-outline" href="{{ url_for('review_session', session_id=session.id) }}">
+      Review / Edit Session
+    </a>
+  </div>
+  {% endfor %}
+{% else %}
+<div class="card card-wide">
+  <p>No class sessions were found for {{ target_date.isoformat() }} with the selected filters.</p>
+</div>
+{% endif %}
+{% endblock %}
