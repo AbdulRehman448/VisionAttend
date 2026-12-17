@@ -742,9 +742,15 @@ def change_password():
 @login_required
 def take_attendance():
     total_students = db.session.scalar(db.select(db.func.count()).select_from(Student)) or 0
+    subjects = db.session.execute(
+        db.select(Subject)
+        .where(Subject.is_active.is_(True))
+        .order_by(Subject.subject_code)
+    ).scalars().all()
     return render_template(
         'start_session.html',
         total_students=total_students,
+        subjects=subjects,
         today=date_cls.today(),
         geofence_enabled=GEOFENCE_ENABLED,
     )
@@ -753,10 +759,18 @@ def take_attendance():
 @app.route('/start_attendance', methods=['POST'])
 @login_required
 def start_attendance():
-    """Open a live session. Nothing is selected up front: a recognized student is filed
-    under whichever batch they belong to, so one session can cover the whole school."""
-    # 1:N match pool: every registered student, since we no longer know in advance who is
-    # expected to show up.
+    """Open a live session for one selected subject."""
+    raw_subject_id = request.form.get('subject_id', '').strip()
+    try:
+        subject_id = int(raw_subject_id)
+    except ValueError:
+        subject_id = None
+
+    subject = db.session.get(Subject, subject_id) if subject_id is not None else None
+    if subject is None or not subject.is_active:
+        flash("Please select a valid active subject.", "error")
+        return redirect(url_for('take_attendance'))
+
     all_students = db.session.execute(db.select(Student)).scalars().all()
 
     match_pool_ids, match_pool_names, match_pool_encodings = [], [], []
@@ -780,14 +794,15 @@ def start_attendance():
         )
         return redirect(url_for('take_attendance'))
 
+    class_session = attendance_service.start_class_session(subject.id)
     token = secrets.token_urlsafe(32)
     _prune_expired_sessions()
     ACTIVE_SESSIONS[token] = {
         "user_id": current_user.id,
-        # Checked-in students for this session only, newest first, for the live panel.
-        # The durable record is the AttendanceRecord row written at check-in time.
+        "class_session_id": class_session.id,
+        "subject_code": subject.subject_code,
+        "subject_name": subject.subject_name,
         "checked_in": [],
-        # Populated lazily, keyed by student id, the first time each student is seen.
         "liveness_status": {},
         "match_pool_ids": match_pool_ids,
         "match_pool_names": match_pool_names,
@@ -799,6 +814,9 @@ def start_attendance():
     return render_template(
         'attendance_session.html',
         attendance_token=token,
+        class_session_id=class_session.id,
+        subject_code=subject.subject_code,
+        subject_name=subject.subject_name,
         frame_interval_ms=FRAME_INTERVAL_MS,
         total_students=len(match_pool_ids),
         today=date_cls.today(),
@@ -882,6 +900,7 @@ def api_process_frame():
     match_pool_names = session["match_pool_names"]
     liveness_status = session["liveness_status"]
     checked_in = session["checked_in"]
+    class_session_id = session["class_session_id"]
 
     face_locations = face_recognition.face_locations(rgb_frame)
     face_encodings = face_recognition.face_encodings(rgb_frame, face_locations)
@@ -903,18 +922,36 @@ def api_process_frame():
 
         # 1:N search: closest encoding across every registered student, gated by an
         # explicit distance tolerance rather than face_recognition's default threshold.
-        name = "Unknown"
         best_match_index = None
+        best_distance = None
+        confidence = None
         if match_pool_encodings:
             distances = face_recognition.face_distance(match_pool_encodings, face_encoding)
             best_match_index = int(np.argmin(distances))
-            if distances[best_match_index] < FACE_MATCH_TOLERANCE:
-                name = match_pool_names[best_match_index]
+            best_distance = float(distances[best_match_index])
+            confidence = round(max(0.0, min(1.0, 1.0 - best_distance)), 4)
 
-        if name == "Unknown":
-            message = "Face detected but not recognized."
+        if best_match_index is None or best_distance >= UNCERTAIN_MATCH_TOLERANCE:
+            attendance_service.log_review_detection(
+                class_session_id,
+                suggested_student_id=None,
+                confidence=None,
+                reason="Unknown face",
+            )
+            message = "Unknown face queued for manual review."
             continue
 
+        if best_distance >= FACE_MATCH_TOLERANCE:
+            attendance_service.log_review_detection(
+                class_session_id,
+                suggested_student_id=match_pool_ids[best_match_index],
+                confidence=confidence,
+                reason="Uncertain match",
+            )
+            message = "Uncertain match queued for manual review."
+            continue
+
+        name = match_pool_names[best_match_index]
         recognized_student = name
         recognized_student_id = match_pool_ids[best_match_index]
 
@@ -997,10 +1034,13 @@ def api_process_frame():
                 message = f"Recognized {name}, but that student no longer exists."
                 continue
 
-            # Filed under the student's own batch -- that is the whole point of dropping the
-            # batch picker. Committed immediately, so nothing depends on the session ending
-            # cleanly.
-            created, marked_at = _record_check_in(student)
+            created, attendance_record = attendance_service.record_session_check_in(
+                student.id,
+                class_session_id,
+                confidence=confidence,
+                status="present",
+            )
+            marked_at = attendance_record.check_in_time
             batch_name = student.batch.name
 
             state["blink_detected"] = False
@@ -1018,11 +1058,20 @@ def api_process_frame():
             if created:
                 message = f"{name} {action_past}! Marked present for {batch_name}."
             else:
-                message = f"{name} was already marked present today at {marked_at}."
+                message = f"{name} was already marked present for this session at {marked_at}."
         elif state["attendance_marked"]:
             message = f"{name} is already marked present."
         else:
             message = prompt_override or f"Recognized {name}. Please {action_verb} to confirm."
+
+    pending_review_count = db.session.scalar(
+        db.select(db.func.count())
+        .select_from(SessionDetection)
+        .where(
+            SessionDetection.class_session_id == class_session_id,
+            SessionDetection.resolution_status == "pending",
+        )
+    ) or 0
 
     return jsonify(
         status="success",
@@ -1031,6 +1080,7 @@ def api_process_frame():
         recognized_student_id=recognized_student_id,
         checked_in_count=len(checked_in),
         checked_in=checked_in[:10],
+        pending_review_count=pending_review_count,
     )
 
 
@@ -1038,8 +1088,7 @@ def api_process_frame():
 @csrf.exempt
 @login_required
 def api_end_session():
-    """Close a live session. Purely a teardown step -- every check-in was already committed
-    when it happened, so ending (or crashing, or closing the tab) loses nothing."""
+    """Close the live camera session and send the operator to manual review."""
     payload = request.get_json(silent=True) or {}
     token = payload.get('attendance_token', '')
 
@@ -1047,11 +1096,117 @@ def api_end_session():
     if session is None:
         return jsonify(status="error", message="This attendance session has expired."), 404
 
+    class_session_id = session["class_session_id"]
     checked_in_count = len(session["checked_in"])
     ACTIVE_SESSIONS.pop(token, None)
 
-    next_url = url_for('attendance_report') if current_user.role == 'Admin' else url_for('home')
+    next_url = url_for('review_session', session_id=class_session_id)
     return jsonify(status="success", checked_in_count=checked_in_count, next_url=next_url)
+
+
+@app.route('/sessions/<int:session_id>/review', methods=['GET'])
+@login_required
+def review_session(session_id):
+    class_session = db.session.get(ClassSession, session_id)
+    if class_session is None:
+        abort(404)
+
+    students = db.session.execute(
+        db.select(Student).order_by(Student.name)
+    ).scalars().all()
+    attendance_by_student = {
+        record.student_id: record
+        for record in db.session.execute(
+            db.select(AttendanceRecord).where(
+                AttendanceRecord.class_session_id == session_id
+            )
+        ).scalars()
+    }
+    pending_detections = db.session.execute(
+        db.select(SessionDetection)
+        .where(
+            SessionDetection.class_session_id == session_id,
+            SessionDetection.resolution_status == "pending",
+        )
+        .order_by(SessionDetection.id)
+    ).scalars().all()
+
+    return render_template(
+        'session_review.html',
+        class_session=class_session,
+        students=students,
+        attendance_by_student=attendance_by_student,
+        pending_detections=pending_detections,
+    )
+
+
+@app.route(
+    '/sessions/<int:session_id>/detections/<int:detection_id>/resolve',
+    methods=['POST'],
+)
+@login_required
+def resolve_session_detection(session_id, detection_id):
+    class_session = db.session.get(ClassSession, session_id)
+    detection = db.session.get(SessionDetection, detection_id)
+    if class_session is None or detection is None or detection.class_session_id != session_id:
+        abort(404)
+
+    action = request.form.get('action', '')
+    raw_student_id = request.form.get('student_id', '').strip()
+    try:
+        student_id = int(raw_student_id) if raw_student_id else None
+        attendance_service.resolve_detection(detection_id, action, student_id)
+    except ValueError as error:
+        flash(f"Could not resolve detection: {error}", "error")
+        return redirect(url_for('review_session', session_id=session_id))
+
+    if action == "assign":
+        flash("Detection assigned to the selected student.", "success")
+    else:
+        flash("Detection dismissed.", "success")
+    return redirect(url_for('review_session', session_id=session_id))
+
+
+@app.route('/sessions/<int:session_id>/finalize', methods=['POST'])
+@login_required
+def finalize_session(session_id):
+    present_student_ids = request.form.getlist('present_student_ids', type=int)
+    try:
+        summary = attendance_service.finalize_class_session(
+            session_id,
+            present_student_ids=set(present_student_ids),
+        )
+    except ValueError as error:
+        flash(f"Could not finalize session: {error}", "error")
+        return redirect(url_for('review_session', session_id=session_id))
+
+    flash(
+        "Session finalized: "
+        f"{summary['present']} present, {summary['absent']} absent, "
+        f"{summary['total']} total.",
+        "success",
+    )
+    return redirect(url_for('review_session', session_id=session_id))
+
+
+@app.route('/sessions/<int:session_id>/cancel', methods=['POST'])
+@login_required
+def cancel_session(session_id):
+    class_session = db.session.get(ClassSession, session_id)
+    if class_session is None:
+        abort(404)
+    if class_session.status != "active":
+        flash("Only an active session can be cancelled.", "error")
+        return redirect(url_for('review_session', session_id=session_id))
+
+    try:
+        attendance_service.cancel_class_session(session_id)
+    except ValueError as error:
+        flash(f"Could not cancel session: {error}", "error")
+        return redirect(url_for('review_session', session_id=session_id))
+
+    flash("Session cancelled. No absences were recorded.", "success")
+    return redirect(url_for('take_attendance'))
 
 
 @app.route("/attendance_report")
