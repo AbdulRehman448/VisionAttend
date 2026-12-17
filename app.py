@@ -487,9 +487,10 @@ def _is_safe_redirect_target(target):
     return not parsed.scheme and not parsed.netloc and target.startswith('/') and not target.startswith('//')
 
 
-@app.route('/')
-def home():
-    return render_template('index.html')
+@app.route('/favicon.ico')
+def favicon():
+    return redirect(url_for('static', filename='visionattend-logo.png'))
+
 
 
 @app.route('/login', methods=['GET', 'POST'])
