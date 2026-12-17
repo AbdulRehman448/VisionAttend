@@ -16,15 +16,16 @@
     </a>
 
     <nav class="navbar-links">
-      <a href="{{ url_for('home') }}">Home</a>
+      <a href="{{ url_for('home') }}" class="{% if request.endpoint == 'home' %}active{% endif %}">Home</a>
 
       {% if current_user.is_authenticated %}
-      <a href="{{ url_for('take_attendance') }}">Attendance</a>
+      <a href="{{ url_for('take_attendance') }}" class="{% if request.endpoint in ['take_attendance', 'start_attendance'] %}active{% endif %}">Attendance</a>
       {% if current_user.role == 'Admin' %}
-      <a href="{{ url_for('attendance_report') }}">Dashboard</a>
-      <a href="{{ url_for('attendance_archive') }}">Records</a>
-      <a href="{{ url_for('list_students') }}">Students</a>
-      <a href="{{ url_for('list_subjects') }}">Subjects</a>
+      <a href="{{ url_for('attendance_report') }}" class="{% if request.endpoint in ['attendance_report', 'view_analytics'] %}active{% endif %}">Dashboard</a>
+      <a href="{{ url_for('daily_attendance') }}" class="{% if request.endpoint in ['daily_attendance', 'attendance_archive', 'attendance_day'] %}active{% endif %}">Daily</a>
+      <a href="{{ url_for('monthly_report') }}" class="{% if request.endpoint in ['monthly_report', 'monthly_report_export'] %}active{% endif %}">Monthly</a>
+      <a href="{{ url_for('list_students') }}" class="{% if request.endpoint in ['list_students', 'new_student', 'edit_student'] %}active{% endif %}">Students</a>
+      <a href="{{ url_for('list_subjects') }}" class="{% if request.endpoint in ['list_subjects', 'new_subject', 'toggle_subject'] %}active{% endif %}">Subjects</a>
       {% endif %}
       <a href="{{ url_for('change_password') }}">Change Password</a>
 
@@ -45,7 +46,10 @@
       {% if messages %}
       <div class="flash-messages">
         {% for category, message in messages %}
-        <div class="flash-msg {{ category }}">{{ message }}</div>
+        <div class="flash-msg {{ category }}">
+          <span>{{ message }}</span>
+          <button type="button" class="flash-dismiss" aria-label="Dismiss notification">&times;</button>
+        </div>
         {% endfor %}
       </div>
       {% endif %}
@@ -60,6 +64,27 @@
   </footer>
 
   <script>
+    document.querySelectorAll(".flash-msg").forEach(function (message) {
+      const dismissButton = message.querySelector(".flash-dismiss");
+      let removalTimer;
+
+      function dismissMessage() {
+        if (message.classList.contains("is-dismissing")) {
+          return;
+        }
+        message.classList.add("is-dismissing");
+        removalTimer = window.setTimeout(function () {
+          message.remove();
+        }, 320);
+      }
+
+      dismissButton.addEventListener("click", function () {
+        window.clearTimeout(removalTimer);
+        dismissMessage();
+      });
+      window.setTimeout(dismissMessage, 6000);
+    });
+
     // Show/hide toggle for password inputs. The button is injected here rather than written
     // into each template so that with JavaScript disabled there is no dead control on screen --
     // the field just stays masked, which is the safe default.
