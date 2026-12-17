@@ -93,7 +93,7 @@ select:focus-visible {
 
 .navbar-logo {
   display: block;
-  width: 112px;
+  width: 84px;
   height: auto;
   object-fit: contain;
 }
@@ -860,7 +860,7 @@ textarea {
   }
 
   .navbar-logo {
-    width: 96px;
+    width: 72px;
   }
 
   .navbar-links {
