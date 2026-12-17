@@ -18,16 +18,24 @@
     </div>
   </div>
 
-  <p class="card-subtitle" style="margin-top:1rem;">
-    There's nothing to choose. Anyone recognized is marked present for today and filed under
-    their own class. Students already marked today are simply skipped, so it's safe to run
-    this more than once.
-  </p>
-
   <form method="POST" action="{{ url_for('start_attendance') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div style="margin:1rem 0;">
+      <label for="subject_id" style="display:block; font-weight:600; margin-bottom:0.35rem;">Subject</label>
+      <select id="subject_id" name="subject_id" required class="form-control" {% if not subjects %}disabled{% endif %}>
+        <option value="" selected disabled>Select a subject</option>
+        {% for subject in subjects %}
+        <option value="{{ subject.id }}">{{ subject.subject_code }} — {{ subject.subject_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if not subjects %}
+    <p class="card-subtitle" role="status">
+      No active subjects are available. Ask an administrator to activate a subject before starting a session.
+    </p>
+    {% endif %}
     <div class="btn-group">
-      <button type="submit" class="btn btn-success">
+      <button type="submit" class="btn btn-success" {% if not subjects %}disabled{% endif %}>
         <i class="fa-solid fa-play"></i> Start Session
       </button>
       <a href="{{ url_for('home') }}" class="btn btn-outline">
