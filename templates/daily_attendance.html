@@ -68,6 +68,21 @@
     <a class="btn btn-outline" href="{{ url_for('review_session', session_id=session.id) }}">
       Review / Edit Session
     </a>
+    {% if current_user.role == 'Admin' %}
+    <form
+      method="post"
+      action="{{ url_for('delete_session', session_id=session.id) }}"
+      onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input
+        type="hidden"
+        name="next"
+        value="{{ url_for('daily_attendance', date=target_date.isoformat(), subject_id=selected_subject_id or '') }}"
+      />
+      <button type="submit" class="btn btn-danger btn-auto">Delete</button>
+    </form>
+    {% endif %}
   </div>
   {% endfor %}
 {% else %}
