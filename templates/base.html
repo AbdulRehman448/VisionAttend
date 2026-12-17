@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}VisionAttend — AI Classroom Attendance{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='visionattend-logo.png') }}">
+  <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='visionattend-logo.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='visionattend-logo.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.0/css/all.min.css">
   {% block head %}{% endblock %}
@@ -62,8 +65,41 @@
     </div>
   </main>
 
-  <footer class="footer">
-    &copy; {{ current_year|default(2026) }} VisionAttend — Secure attendance capture, reporting, and analytics.
+  <footer class="footer" style="border-top:1px solid #e2e8f0; background:#ffffff; padding:2rem 1rem 1.25rem; margin-top:3rem;">
+    <div class="page-shell" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.5rem; text-align:left;">
+      <div>
+        <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem;">
+          <img src="{{ url_for('static', filename='visionattend-logo.png') }}" alt="VisionAttend" style="height:30px; width:auto; object-fit:contain;" />
+          <strong style="color:#0f172a; font-size:1rem;">VisionAttend</strong>
+        </div>
+        <p style="color:#475569; font-size:0.875rem; line-height:1.5; margin:0;">
+          Subject-specific AI classroom attendance with manual review and finalized session reporting.
+        </p>
+      </div>
+      <div>
+        <div style="font-weight:600; color:#0f172a; margin-bottom:0.5rem;">Quick Links</div>
+        <div style="display:flex; flex-direction:column; gap:0.35rem; font-size:0.875rem;">
+          <a href="{{ url_for('home') }}" style="color:#475569; text-decoration:none;">Home</a>
+          <a href="{{ url_for('take_attendance') }}" style="color:#475569; text-decoration:none;">Take Attendance</a>
+          {% if current_user.is_authenticated and current_user.role == 'Admin' %}
+          <a href="{{ url_for('attendance_report') }}" style="color:#475569; text-decoration:none;">Dashboard</a>
+          <a href="{{ url_for('daily_attendance') }}" style="color:#475569; text-decoration:none;">Daily Report</a>
+          <a href="{{ url_for('monthly_report') }}" style="color:#475569; text-decoration:none;">Monthly Report</a>
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <div style="font-weight:600; color:#0f172a; margin-bottom:0.5rem;">System Info</div>
+        <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+          <span class="role-badge">Flask + OpenCV</span>
+          <span class="role-badge">SQLAlchemy</span>
+          <span class="role-badge">Session-Locked</span>
+        </div>
+        <p style="color:#64748b; font-size:0.8rem; margin-top:0.75rem;">
+          &copy; {{ current_year|default(2026) }} VisionAttend. All rights reserved.
+        </p>
+      </div>
+    </div>
   </footer>
 
   <script>
