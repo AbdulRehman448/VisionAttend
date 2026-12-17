@@ -1,43 +1,197 @@
 {% extends "base.html" %}
 
-{% block title %}AttendanceAI — Home{% endblock %}
+{% block title %}VisionAttend — Home{% endblock %}
 
 {% block content %}
-<div class="hero">
-  <div class="hero-eyebrow"><i class="fa-solid fa-bolt"></i> Face recognition + active liveness</div>
-
-  <img src="{{ url_for('static', filename='face-scanner.gif') }}" alt="Face Recognition" class="hero-visual" />
-
-  <h1 class="hero-title">Attendance that takes <span class="grad">seconds</span>, not roll calls</h1>
-  <p class="hero-subtitle">Start one session and let students walk up. Each recognized face is filed under their own class automatically — no batch or subject to pick.</p>
-
-  <div class="btn-group btn-group-inline">
-    <a href="{{ url_for('take_attendance') }}" class="btn btn-success btn-auto">
-      <i class="fas fa-camera"></i> Take Attendance
-    </a>
-    {% if current_user.is_authenticated and current_user.role == 'Admin' %}
-    <a href="{{ url_for('attendance_report') }}" class="btn btn-primary btn-auto">
-      <i class="fas fa-chart-line"></i> Dashboard
-    </a>
-    {% endif %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="hero-eyebrow"><i class="fa-solid fa-sparkles"></i> AI Classroom Attendance</p>
+    <h1 class="hero-title">
+      Attendance, with every <span class="grad">session in focus.</span>
+    </h1>
+    <p class="hero-subtitle">
+      Run subject-specific class sessions, review uncertain detections before resolving them,
+      then finalize attendance for accurate monthly reports and CSV exports.
+    </p>
+    <div class="btn-group btn-group-inline hero-actions">
+      {% if current_user.is_authenticated %}
+      <a href="{{ url_for('take_attendance') }}" class="btn btn-success btn-auto">
+        <i class="fa-solid fa-camera"></i> Take Attendance
+      </a>
+      {% if current_user.role == 'Admin' %}
+      <a href="{{ url_for('attendance_report') }}" class="btn btn-primary btn-auto">
+        <i class="fa-solid fa-chart-line"></i> Dashboard
+      </a>
+      {% endif %}
+      {% else %}
+      <a href="{{ url_for('login') }}" class="btn btn-primary btn-auto">
+        <i class="fa-solid fa-right-to-bracket"></i> Sign In
+      </a>
+      {% endif %}
+    </div>
   </div>
 
+  <div class="scanner-card" aria-label="VisionAttend scanner preview">
+    <div class="scanner-card-heading">
+      <span class="scanner-live-indicator"></span>
+      <span>VISIONATTEND SCANNER</span>
+      <span class="scanner-preview-label">PREVIEW</span>
+    </div>
+    <div class="scanner-frame">
+      <img src="{{ url_for('static', filename='face-scanner.gif') }}" alt="Animated face scanner illustration">
+      <span class="scanner-corner top-left" aria-hidden="true"></span>
+      <span class="scanner-corner top-right" aria-hidden="true"></span>
+      <span class="scanner-corner bottom-left" aria-hidden="true"></span>
+      <span class="scanner-corner bottom-right" aria-hidden="true"></span>
+      <span class="scanner-scan-line" aria-hidden="true"></span>
+      <div class="scanner-frame-caption">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span>Session-bound recognition</span>
+      </div>
+    </div>
+    <div class="scanner-chips" aria-label="System capabilities">
+      <span class="scanner-chip"><i class="fa-solid fa-book-open"></i> Subject-Specific</span>
+      <span class="scanner-chip"><i class="fa-solid fa-list-check"></i> Review Queue</span>
+      <span class="scanner-chip"><i class="fa-solid fa-lock"></i> Session Locked</span>
+    </div>
+  </div>
+</section>
+
+<section class="workflow-section" aria-labelledby="workflow-title">
+  <div class="section-heading">
+    <p class="section-kicker">A clear, reviewable process</p>
+    <h2 id="workflow-title">From session start to trusted report</h2>
+    <p>Attendance is tied to a subject and finalized only after operator review.</p>
+  </div>
+
+  <div class="workflow-explorer">
+    <div class="workflow-tabs" role="tablist" aria-label="Attendance workflow">
+      <button class="workflow-tab active" id="workflow-tab-1" type="button" role="tab"
+              aria-selected="true" aria-controls="workflow-panel-1" tabindex="0">
+        <span>01</span> Choose Subject
+      </button>
+      <button class="workflow-tab" id="workflow-tab-2" type="button" role="tab"
+              aria-selected="false" aria-controls="workflow-panel-2" tabindex="-1">
+        <span>02</span> Webcam Scan
+      </button>
+      <button class="workflow-tab" id="workflow-tab-3" type="button" role="tab"
+              aria-selected="false" aria-controls="workflow-panel-3" tabindex="-1">
+        <span>03</span> Review &amp; Finalize
+      </button>
+      <button class="workflow-tab" id="workflow-tab-4" type="button" role="tab"
+              aria-selected="false" aria-controls="workflow-panel-4" tabindex="-1">
+        <span>04</span> Reports &amp; CSV
+      </button>
+    </div>
+
+    <div class="workflow-panel-wrap">
+      <div class="workflow-panel" id="workflow-panel-1" role="tabpanel"
+           aria-labelledby="workflow-tab-1" tabindex="0">
+        <span class="workflow-panel-icon"><i class="fa-solid fa-book-open"></i></span>
+        <div>
+          <h3>Choose a subject</h3>
+          <p>Select an active subject to create its own <code>ClassSession</code>. Attendance records stay unique to that session, even when a student attends more than one class in a day.</p>
+        </div>
+      </div>
+      <div class="workflow-panel" id="workflow-panel-2" role="tabpanel"
+           aria-labelledby="workflow-tab-2" tabindex="0" hidden>
+        <span class="workflow-panel-icon"><i class="fa-solid fa-camera"></i></span>
+        <div>
+          <h3>Scan with the webcam</h3>
+          <p>Live frames are compared with enrolled students. Face vectors are Fernet-protected at rest, and only confident matches can pass the recognition and optional liveness checks.</p>
+        </div>
+      </div>
+      <div class="workflow-panel" id="workflow-panel-3" role="tabpanel"
+           aria-labelledby="workflow-tab-3" tabindex="0" hidden>
+        <span class="workflow-panel-icon"><i class="fa-solid fa-clipboard-check"></i></span>
+        <div>
+          <h3>Review before finalizing</h3>
+          <p>Unknown and uncertain detections go to a manual review queue. Students are not marked absent because of a missed recognition; absences are recorded only when an operator finalizes the session.</p>
+        </div>
+      </div>
+      <div class="workflow-panel" id="workflow-panel-4" role="tabpanel"
+           aria-labelledby="workflow-tab-4" tabindex="0" hidden>
+        <span class="workflow-panel-icon"><i class="fa-solid fa-file-csv"></i></span>
+        <div>
+          <h3>Report finalized attendance</h3>
+          <p>Monthly percentages use completed sessions only. Review daily session details or export daily and monthly reports as CSV.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature-section" aria-labelledby="features-title">
+  <div class="section-heading">
+    <p class="section-kicker">Designed for accountable attendance</p>
+    <h2 id="features-title">A safer record for every class</h2>
+  </div>
   <div class="feature-grid">
-    <div class="feature-card">
-      <div class="feature-icon"><i class="fa-solid fa-id-badge"></i></div>
-      <div class="feature-title">Recognized, then routed</div>
-      <div class="feature-copy">A student is identified from the live feed and recorded against their own class.</div>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon"><i class="fa-solid fa-eye"></i></div>
-      <div class="feature-title">Optional liveness</div>
-      <div class="feature-copy">Enable a randomized blink, smile, or turn challenge when sessions run unsupervised.</div>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon"><i class="fa-solid fa-chart-pie"></i></div>
-      <div class="feature-title">Live dashboard</div>
-      <div class="feature-copy">Today's numbers, attendance rates per student, history, and trends.</div>
-    </div>
+    <article class="feature-card">
+      <span class="feature-icon"><i class="fa-solid fa-fingerprint"></i></span>
+      <h3 class="feature-title">Session Uniqueness</h3>
+      <p class="feature-copy">Each attendance record belongs to one student and one subject-specific class session.</p>
+    </article>
+    <article class="feature-card">
+      <span class="feature-icon"><i class="fa-solid fa-user-check"></i></span>
+      <h3 class="feature-title">Manual Review Safety</h3>
+      <p class="feature-copy">Unknown and uncertain matches await operator action; unmarked students are not prematurely absent.</p>
+    </article>
+    <article class="feature-card">
+      <span class="feature-icon"><i class="fa-solid fa-chart-column"></i></span>
+      <h3 class="feature-title">Monthly Analytics &amp; CSV</h3>
+      <p class="feature-copy">Understand attendance by subject using finalized sessions, with daily and monthly CSV exports.</p>
+    </article>
   </div>
-</div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const tabs = Array.from(document.querySelectorAll(".workflow-tab"));
+
+    function activateTab(tab, moveFocus) {
+      tabs.forEach(function (item) {
+        const selected = item === tab;
+        item.classList.toggle("active", selected);
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        const panel = document.getElementById(item.getAttribute("aria-controls"));
+        panel.hidden = !selected;
+        if (selected) {
+          panel.classList.remove("workflow-panel-enter");
+          void panel.offsetWidth;
+          panel.classList.add("workflow-panel-enter");
+        }
+      });
+
+      if (moveFocus) {
+        tab.focus();
+      }
+    }
+
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener("click", function () {
+        activateTab(tab, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        let nextIndex = index;
+        if (event.key === "ArrowRight") {
+          nextIndex = (index + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIndex = (index - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabs.length - 1;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        activateTab(tabs[nextIndex], true);
+      });
+    });
+  })();
+</script>
 {% endblock %}
