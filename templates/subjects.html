@@ -48,12 +48,22 @@
             {% endif %}
           </td>
           <td>
-            <form method="post" action="{{ url_for('toggle_subject', subject_id=subject.id) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-              <button type="submit" class="btn btn-outline btn-auto">
-                {% if subject.is_active %}Deactivate{% else %}Activate{% endif %}
-              </button>
-            </form>
+            <div class="btn-group">
+              <form method="post" action="{{ url_for('toggle_subject', subject_id=subject.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <button type="submit" class="btn btn-outline btn-auto">
+                  {% if subject.is_active %}Deactivate{% else %}Activate{% endif %}
+                </button>
+              </form>
+              <form
+                method="post"
+                action="{{ url_for('delete_subject', subject_id=subject.id) }}"
+                onsubmit="return confirm('Delete {{ subject.subject_code }} — {{ subject.subject_name }}? Any linked sessions and attendance records will also be permanently deleted.');"
+              >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <button type="submit" class="btn btn-danger btn-auto">Delete</button>
+              </form>
+            </div>
           </td>
         </tr>
         {% endfor %}
