@@ -22,9 +22,9 @@
       <a href="{{ url_for('take_attendance') }}" class="{% if request.endpoint in ['take_attendance', 'start_attendance'] %}active{% endif %}">Attendance</a>
       {% if current_user.role == 'Admin' %}
       <a href="{{ url_for('attendance_report') }}" class="{% if request.endpoint in ['attendance_report', 'view_analytics'] %}active{% endif %}">Dashboard</a>
-      <a href="{{ url_for('daily_attendance') }}" class="{% if request.endpoint in ['daily_attendance', 'attendance_archive', 'attendance_day'] %}active{% endif %}">Daily</a>
+      <a href="{{ url_for('daily_attendance') }}" class="{% if request.endpoint in ['daily_attendance', 'daily_attendance_export', 'attendance_archive', 'attendance_day', 'export_dashboard'] %}active{% endif %}">Daily</a>
       <a href="{{ url_for('monthly_report') }}" class="{% if request.endpoint in ['monthly_report', 'monthly_report_export'] %}active{% endif %}">Monthly</a>
-      <a href="{{ url_for('list_students') }}" class="{% if request.endpoint in ['list_students', 'new_student', 'edit_student'] %}active{% endif %}">Students</a>
+      <a href="{{ url_for('list_students') }}" class="{% if request.endpoint in ['list_students', 'new_student', 'edit_student', 'delete_student'] %}active{% endif %}">Students</a>
       <a href="{{ url_for('list_subjects') }}" class="{% if request.endpoint in ['list_subjects', 'new_subject', 'toggle_subject'] %}active{% endif %}">Subjects</a>
       {% endif %}
       <a href="{{ url_for('change_password') }}">Change Password</a>
@@ -67,6 +67,7 @@
     document.querySelectorAll(".flash-msg").forEach(function (message) {
       const dismissButton = message.querySelector(".flash-dismiss");
       let removalTimer;
+      const autoDismissTimer = window.setTimeout(dismissMessage, 6000);
 
       function dismissMessage() {
         if (message.classList.contains("is-dismissing")) {
@@ -79,10 +80,9 @@
       }
 
       dismissButton.addEventListener("click", function () {
-        window.clearTimeout(removalTimer);
+        window.clearTimeout(autoDismissTimer);
         dismissMessage();
       });
-      window.setTimeout(dismissMessage, 6000);
     });
 
     // Show/hide toggle for password inputs. The button is injected here rather than written
