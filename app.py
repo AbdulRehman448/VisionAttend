@@ -597,6 +597,14 @@ def start_attendance():
 
     all_students = db.session.execute(db.select(Student)).scalars().all()
 
+    if not all_students:
+        flash(
+            "No students are registered yet. Add students and register their face data before "
+            "starting an attendance session.",
+            "error",
+        )
+        return redirect(url_for('take_attendance'))
+
     match_pool_ids, match_pool_names, match_pool_encodings = [], [], []
     for s in all_students:
         try:
@@ -611,9 +619,9 @@ def start_attendance():
 
     if not match_pool_encodings:
         flash(
-            "No usable face data is registered. If students exist but their encodings can't "
-            "be decrypted, FACE_VECTOR_ENCRYPTION_KEY has changed since they were registered "
-            "-- restore the original key or re-register them.",
+            "No usable face encodings are available. Confirm that students have registered face "
+            "data. If existing encodings cannot be decrypted, restore the original "
+            "FACE_VECTOR_ENCRYPTION_KEY or re-register those students.",
             "error",
         )
         return redirect(url_for('take_attendance'))
