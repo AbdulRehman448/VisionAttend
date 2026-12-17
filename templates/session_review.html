@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Review Session — {{ class_session.subject.subject_code }}{% endblock %}
+
+{% block content %}
+<div class="card card-wide">
+  <h1 class="card-title" style="text-align:left;">Review Attendance Session</h1>
+  <p class="card-subtitle" style="text-align:left;">
+    <strong>{{ class_session.subject.subject_code }} — {{ class_session.subject.subject_name }}</strong>
+  </p>
+
+  <div class="table-container">
+    <table class="table">
+      <tbody>
+        <tr><th>Date</th><td>{{ class_session.session_date.strftime('%A, %d %B %Y') }}</td></tr>
+        <tr><th>Start time</th><td>{{ class_session.start_time }}</td></tr>
+        <tr><th>End time</th><td>{{ class_session.end_time or '—' }}</td></tr>
+        <tr>
+          <th>Status</th>
+          <td><span class="role-badge">{{ class_session.status }}</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Pending Unknown/Uncertain Detections</h2>
+  {% if pending_detections %}
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Detected</th>
+          <th>Reason</th>
+          <th>Suggested student</th>
+          <th>Confidence</th>
+          <th>Resolve</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for detection in pending_detections %}
+        <tr>
+          <td>{{ detection.detected_at }}</td>
+          <td>{{ detection.reason }}</td>
+          <td>
+            {% if detection.suggested_student %}
+            {{ detection.suggested_student.name }}
+            {% else %}
+            Unknown face
+            {% endif %}
+          </td>
+          <td>{{ detection.confidence if detection.confidence is not none else '—' }}</td>
+          <td>
+            <div class="btn-group">
+              <form method="post" action="{{ url_for('resolve_session_detection', session_id=class_session.id, detection_id=detection.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="assign" />
+                <select name="student_id" required class="form-control" aria-label="Assign detection to student">
+                  <option value="" selected disabled>Select student</option>
+                  {% for student in students %}
+                  <option value="{{ student.id }}" {% if detection.suggested_student_id == student.id %}selected{% endif %}>
+                    {{ student.name }} — {{ student.batch.name }}
+                  </option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary btn-auto">Assign</button>
+              </form>
+              <form method="post" action="{{ url_for('resolve_session_detection', session_id=class_session.id, detection_id=detection.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="dismiss" />
+                <button type="submit" class="btn btn-outline btn-auto">Dismiss</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No pending detections to review.</p>
+  {% endif %}
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Student Attendance Roster</h2>
+  {% if class_session.status == 'active' %}
+  <p class="card-subtitle" style="text-align:left;">
+    Unmarked students are not absent unless and until you finalize this session.
+  </p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('finalize_session', session_id=class_session.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    {% if students %}
+    <div class="table-container">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Present</th>
+            <th>Student</th>
+            <th>Class</th>
+            <th>Current status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for student in students %}
+          {% set attendance = attendance_by_student.get(student.id) %}
+          <tr>
+            <td>
+              <input
+                type="checkbox"
+                name="present_student_ids"
+                value="{{ student.id }}"
+                aria-label="Mark {{ student.name }} present"
+                {% if attendance and attendance.status == 'present' %}checked{% endif %}
+              />
+            </td>
+            <td>{{ student.name }}</td>
+            <td>{{ student.batch.name }}</td>
+            <td>{{ attendance.status if attendance else 'Not marked' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>No students are registered.</p>
+    {% endif %}
+    <button type="submit" class="btn btn-success" {% if class_session.status == 'cancelled' %}disabled{% endif %}>
+      Finalize Session
+    </button>
+  </form>
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Cancel Session</h2>
+  {% if class_session.status == 'active' %}
+  <form
+    method="post"
+    action="{{ url_for('cancel_session', session_id=class_session.id) }}"
+    onsubmit="return confirm('Cancel this active session?');"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <button type="submit" class="btn btn-outline">Cancel Session</button>
+  </form>
+  {% elif class_session.status == 'cancelled' %}
+  <button type="button" class="btn btn-outline" disabled>Session Cancelled</button>
+  {% else %}
+  <p>This session is already completed.</p>
+  {% endif %}
+</div>
+{% endblock %}
