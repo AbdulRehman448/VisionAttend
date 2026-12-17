@@ -61,7 +61,7 @@ def get_daily_attendance(target_date: date, subject_id: int | None = None) -> di
                 check_in = rec.check_in_time
                 conf = rec.confidence
             else:
-                status = "unmarked" if sess.status == "active" else "absent"
+                status = "absent" if sess.status == "completed" else "unmarked"
                 check_in = "-"
                 conf = None
 
