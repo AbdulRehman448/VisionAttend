@@ -14,7 +14,11 @@
 <body class="{% block body_class %}{% endblock %}">
   <header class="navbar">
     <a href="{{ url_for('home') }}" class="navbar-brand" aria-label="VisionAttend home">
-      <img src="{{ url_for('static', filename='visionattend-logo.png') }}" class="navbar-logo" alt="VisionAttend" />
+      <img src="{{ url_for('static', filename='images/visionattend-mark.png') }}" class="navbar-logo" alt="" />
+      <span class="navbar-brand-copy">
+        <span class="navbar-brand-name">VisionAttend</span>
+        <span class="navbar-tagline">AI Classroom Attendance</span>
+      </span>
     </a>
 
     <nav class="navbar-links">
@@ -29,7 +33,7 @@
       <a href="{{ url_for('list_students') }}" class="{% if request.endpoint in ['list_students', 'new_student', 'edit_student', 'delete_student'] %}active{% endif %}">Students</a>
       <a href="{{ url_for('list_subjects') }}" class="{% if request.endpoint in ['list_subjects', 'new_subject', 'toggle_subject'] %}active{% endif %}">Subjects</a>
       {% endif %}
-      <a href="{{ url_for('change_password') }}">Change Password</a>
+      <a href="{{ url_for('change_password') }}">Password</a>
 
       <span class="navbar-user">
         <strong>{{ current_user.username }}</strong>
@@ -61,38 +65,44 @@
     </div>
   </main>
 
-  <footer class="footer" style="border-top:1px solid #e2e8f0; background:#ffffff; padding:2rem 1rem 1.25rem; margin-top:3rem;">
-    <div class="page-shell" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.5rem; text-align:left;">
-      <div>
-        <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem;">
-          <img src="{{ url_for('static', filename='visionattend-logo.png') }}" alt="VisionAttend" style="height:54px; width:auto; object-fit:contain;" />
+  <footer class="footer">
+    <div class="page-shell footer-content">
+      <div class="footer-brand">
+        <div class="footer-brand-row">
+          <img src="{{ url_for('static', filename='images/visionattend-mark.png') }}" class="footer-logo" alt="" />
+          <span class="footer-brand-name">VisionAttend</span>
         </div>
-        <p style="color:#475569; font-size:0.875rem; line-height:1.5; margin:0;">
+        <p class="footer-description">
           Subject-specific AI classroom attendance with manual review and finalized session reporting.
         </p>
       </div>
       <div>
-        <div style="font-weight:600; color:#0f172a; margin-bottom:0.5rem;">Quick Links</div>
-        <div style="display:flex; flex-direction:column; gap:0.35rem; font-size:0.875rem;">
-          <a href="{{ url_for('home') }}" style="color:#475569; text-decoration:none;">Home</a>
-          <a href="{{ url_for('take_attendance') }}" style="color:#475569; text-decoration:none;">Take Attendance</a>
+        <div class="footer-heading">Quick Links</div>
+        <div class="footer-links">
+          <a href="{{ url_for('home') }}">Home</a>
+          <a href="{{ url_for('take_attendance') }}">Take Attendance</a>
           {% if current_user.is_authenticated and current_user.role == 'Admin' %}
-          <a href="{{ url_for('attendance_report') }}" style="color:#475569; text-decoration:none;">Dashboard</a>
-          <a href="{{ url_for('daily_attendance') }}" style="color:#475569; text-decoration:none;">Daily Report</a>
-          <a href="{{ url_for('monthly_report') }}" style="color:#475569; text-decoration:none;">Monthly Report</a>
+          <a href="{{ url_for('attendance_report') }}">Dashboard</a>
+          <a href="{{ url_for('daily_attendance') }}">Daily Report</a>
+          <a href="{{ url_for('monthly_report') }}">Monthly Report</a>
+          <a href="{{ url_for('list_students') }}">Students</a>
+          <a href="{{ url_for('list_subjects') }}">Subjects</a>
+          {% elif not current_user.is_authenticated %}
+          <a href="{{ url_for('login') }}">Sign In</a>
           {% endif %}
         </div>
       </div>
       <div>
-        <div style="font-weight:600; color:#0f172a; margin-bottom:0.5rem;">System Info</div>
-        <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+        <div class="footer-heading">System Info</div>
+        <div class="footer-system-badges">
           <span class="role-badge">Flask + OpenCV</span>
           <span class="role-badge">SQLAlchemy</span>
           <span class="role-badge">Session-Locked</span>
         </div>
-        <p style="color:#64748b; font-size:0.8rem; margin-top:0.75rem;">
-          &copy; {{ current_year|default(2026) }} All rights reserved.
-        </p>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; {{ current_year|default(2026) }} VisionAttend. All rights reserved.</span>
+        <span>AI Classroom Attendance · Local Single-Classroom MVP</span>
       </div>
     </div>
   </footer>
