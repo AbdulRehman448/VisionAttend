@@ -497,130 +497,6 @@ def _prune_old_analytics_charts():
             pass  # Another worker got there first, or the file is locked; harmless.
 
 
-def _attendance_csv_relpath(batch_name, day):
-    """Path, relative to ATTENDANCE_ROOT, of the CSV mirroring one batch-day."""
-    return os.path.join(batch_name, MONTHS[day.month], f"{day.isoformat()}.csv")
-
-
-def _write_batch_day_csv(batch, day):
-    """Regenerate the on-disk CSV for one batch and day from the database.
-
-    The database is the source of truth; this file is a human-readable mirror kept for the
-    existing download/report tooling. It is rewritten in full on every check-in, so a
-    student recognized late in the day simply moves from Absent to Present the next time
-    it is written -- the file self-heals instead of drifting.
-    """
-    students = sorted(batch.students, key=lambda s: s.name)
-    records = {
-        r.student_id: r.check_in_time
-        for r in db.session.execute(
-            db.select(AttendanceRecord).where(
-                AttendanceRecord.date == day,
-                AttendanceRecord.student_id.in_([s.id for s in students] or [-1]),
-            )
-        ).scalars()
-    }
-
-    present = [(s.name, records[s.id]) for s in students if s.id in records]
-    absent = [s.name for s in students if s.id not in records]
-
-    rel_path = _attendance_csv_relpath(batch.name, day)
-    abs_path = os.path.join(ATTENDANCE_ROOT, rel_path)
-    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-
-    with open(abs_path, mode='w', newline='') as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["Name", "Status", "Time"])
-        for name, checked_in_at in sorted(present, key=lambda row: row[1]):
-            writer.writerow([_sanitize_cell(name), "Present", checked_in_at])
-        for name in absent:
-            writer.writerow([_sanitize_cell(name), "Absent", "--"])
-        writer.writerow([])
-        writer.writerow(["Total Students", "Present Students", "Absent Students"])
-        writer.writerow([len(students), len(present), len(absent)])
-
-    return rel_path
-
-
-def _record_check_in(student, when=None):
-    """Mark a student present for the day. Returns (created, time_string).
-
-    created is False when they were already checked in -- the unique constraint on
-    (student_id, date) makes a repeat sighting a no-op rather than a duplicate row.
-    """
-    when = when or datetime.now()
-    day = when.date()
-
-    existing = db.session.execute(
-        db.select(AttendanceRecord).where(
-            AttendanceRecord.student_id == student.id, AttendanceRecord.date == day
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return False, existing.check_in_time
-
-    time_string = when.strftime("%H:%M:%S")
-    db.session.add(
-        AttendanceRecord(student_id=student.id, date=day, check_in_time=time_string)
-    )
-    db.session.commit()
-
-    _write_batch_day_csv(student.batch, day)
-    return True, time_string
-
-
-def _parse_date_arg(raw, fallback):
-    try:
-        return date_cls.fromisoformat(raw)
-    except (TypeError, ValueError):
-        return fallback
-
-
-def _dashboard_range():
-    """(start, end) for the dashboard, from query args, defaulting to the last 30 days."""
-    today = date_cls.today()
-    end = _parse_date_arg(request.args.get("end"), today)
-    start = _parse_date_arg(request.args.get("start"), end - timedelta(days=29))
-    if start > end:
-        start, end = end, start
-    return start, end
-
-
-def _records_in_range(start, end, batch_name=None):
-    """Attendance records joined to their student and batch, oldest first."""
-    query = (
-        db.select(AttendanceRecord, Student, Batch)
-        .join(Student, AttendanceRecord.student_id == Student.id)
-        .join(Batch, Student.batch_id == Batch.id)
-        .where(AttendanceRecord.date >= start, AttendanceRecord.date <= end)
-        .order_by(AttendanceRecord.date, AttendanceRecord.check_in_time)
-    )
-    if batch_name:
-        query = query.where(Batch.name == batch_name)
-    return db.session.execute(query).all()
-
-
-def _active_dates_by_batch(start, end):
-    """Dates on which each batch actually ran a session.
-
-    This is the denominator for attendance rates. A batch that took no attendance on a day
-    (holiday, no class, nobody started a session) must not count that day against its
-    students, so "school days" is derived from the data rather than from the calendar.
-    """
-    rows = db.session.execute(
-        db.select(Batch.name, AttendanceRecord.date)
-        .join(Student, Student.batch_id == Batch.id)
-        .join(AttendanceRecord, AttendanceRecord.student_id == Student.id)
-        .where(AttendanceRecord.date >= start, AttendanceRecord.date <= end)
-        .distinct()
-    ).all()
-
-    active = defaultdict(set)
-    for batch_name, day in rows:
-        active[batch_name].add(day)
-    return active
-
-
 def _build_trend_chart(present_by_day, roster_size, start, end):
     """Line chart of daily attendance rate per batch. Returns a static-relative path, or
     None when there's nothing to plot."""
@@ -1221,147 +1097,176 @@ def cancel_session(session_id):
 @app.route("/attendance_report")
 @admin_required
 def attendance_report():
-    """Admin dashboard: today at a glance, per-student rates, day-by-day history, trend."""
-    start, end = _dashboard_range()
-    batch_filter = request.args.get("batch", "").strip()
-    if batch_filter and batch_filter not in BATCHES:
-        batch_filter = ""
-
+    """Overview of finalized and active class sessions."""
     today = date_cls.today()
-    students = db.session.execute(
-        db.select(Student).join(Batch).order_by(Batch.name, Student.name)
+    registered_student_count = db.session.scalar(
+        db.select(db.func.count()).select_from(Student)
+    ) or 0
+    active_subject_count = db.session.scalar(
+        db.select(db.func.count()).select_from(Subject).where(Subject.is_active.is_(True))
+    ) or 0
+    completed_session_count = db.session.scalar(
+        db.select(db.func.count())
+        .select_from(ClassSession)
+        .where(ClassSession.status == "completed")
+    ) or 0
+    today_sessions = db.session.execute(
+        db.select(ClassSession)
+        .where(ClassSession.session_date == today)
+        .order_by(ClassSession.start_time.desc(), ClassSession.id.desc())
     ).scalars().all()
-    if batch_filter:
-        students = [s for s in students if s.batch.name == batch_filter]
-
-    # --- Today at a glance -------------------------------------------------------------
-    todays_records = {
-        record.student_id: record.check_in_time
-        for record in db.session.execute(
-            db.select(AttendanceRecord).where(AttendanceRecord.date == today)
-        ).scalars()
-    }
-
-    today_by_batch = {}
-    for student in students:
-        stats = today_by_batch.setdefault(
-            student.batch.name, {"batch": student.batch.name, "total": 0, "present": 0}
+    recent_sessions = db.session.execute(
+        db.select(ClassSession)
+        .order_by(
+            ClassSession.session_date.desc(),
+            ClassSession.start_time.desc(),
+            ClassSession.id.desc(),
         )
-        stats["total"] += 1
-        if student.id in todays_records:
-            stats["present"] += 1
-    for stats in today_by_batch.values():
-        stats["absent"] = stats["total"] - stats["present"]
-        stats["rate"] = round(100 * stats["present"] / stats["total"], 1) if stats["total"] else 0.0
-    today_summary = sorted(today_by_batch.values(), key=lambda row: row["batch"])
-
-    recent_check_ins = sorted(
-        (
-            {
-                "name": student.name,
-                "batch": student.batch.name,
-                "time": todays_records[student.id],
-            }
-            for student in students
-            if student.id in todays_records
-        ),
-        key=lambda row: row["time"],
-        reverse=True,
-    )[:15]
-
-    # --- History and per-student rates over the selected range -------------------------
-    rows = _records_in_range(start, end, batch_filter or None)
-    active_dates = _active_dates_by_batch(start, end)
-
-    present_by_day = defaultdict(set)          # (batch, date) -> {student_id}
-    present_by_student = defaultdict(set)      # student_id -> {date}
-    for record, student, batch in rows:
-        present_by_day[(batch.name, record.date)].add(student.id)
-        present_by_student[student.id].add(record.date)
-
-    roster_size = defaultdict(int)
-    for student in students:
-        roster_size[student.batch.name] += 1
-
-    history = []
-    for (batch_name, day), present_ids in present_by_day.items():
-        total = roster_size.get(batch_name, 0)
-        present_count = len(present_ids)
-        history.append({
-            "date": day,
-            "batch": batch_name,
-            "present": present_count,
-            "absent": max(total - present_count, 0),
-            "total": total,
-            "rate": round(100 * present_count / total, 1) if total else 0.0,
-        })
-    history.sort(key=lambda row: (row["date"], row["batch"]), reverse=True)
-
-    student_rates = []
-    for student in students:
-        session_days = len(active_dates.get(student.batch.name, ()))
-        days_present = len(present_by_student.get(student.id, ()))
-        student_rates.append({
-            "name": student.name,
-            "batch": student.batch.name,
-            "present": days_present,
-            "session_days": session_days,
-            "absent": max(session_days - days_present, 0),
-            "rate": round(100 * days_present / session_days, 1) if session_days else None,
-        })
-    # Worst attendance first -- the point of this table is spotting who is falling behind.
-    student_rates.sort(key=lambda row: (row["rate"] if row["rate"] is not None else 101, row["name"]))
-
-    trend_image = _build_trend_chart(present_by_day, roster_size, start, end)
+        .limit(10)
+    ).scalars().all()
 
     return render_template(
-        "dashboard.html",
-        start=start,
-        end=end,
-        batches=BATCHES,
-        batch_filter=batch_filter,
+        "attendance_report.html",
         today=today,
-        today_summary=today_summary,
-        recent_check_ins=recent_check_ins,
-        history=history,
-        student_rates=student_rates,
-        trend_image=trend_image,
-        total_records=len(rows),
+        registered_student_count=registered_student_count,
+        active_subject_count=active_subject_count,
+        completed_session_count=completed_session_count,
+        today_sessions=today_sessions,
+        recent_sessions=recent_sessions,
     )
 
 
 @app.route("/attendance_report/export")
 @admin_required
 def export_dashboard():
-    """Download the day-by-day history currently shown on the dashboard."""
-    start, end = _dashboard_range()
-    batch_filter = request.args.get("batch", "").strip()
-    if batch_filter and batch_filter not in BATCHES:
-        batch_filter = ""
-    fmt = request.args.get("format", "csv")
+    """Keep the former dashboard export URL working with the daily CSV report."""
+    return redirect(url_for("daily_attendance_export"))
 
-    rows = _records_in_range(start, end, batch_filter or None)
-    if not rows:
-        flash("No attendance records in that range.", "error")
-        return redirect(url_for('attendance_report', start=start, end=end, batch=batch_filter))
 
-    table = [["Date", "Batch", "Student", "Status", "Time"]]
-    for record, student, batch in rows:
-        table.append([
-            record.date.isoformat(), batch.name, student.name, "Present", record.check_in_time
-        ])
+def _daily_report_filters():
+    today = date_cls.today()
+    raw_date = request.args.get("date", "").strip()
+    target_date = today
+    if raw_date:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date):
+            flash("Date must use the YYYY-MM-DD format; showing today instead.", "error")
+        else:
+            try:
+                target_date = date_cls.fromisoformat(raw_date)
+            except ValueError:
+                flash("That date is invalid; showing today instead.", "error")
 
-    scope = batch_filter or "all_batches"
-    base_name = f"attendance_{scope}_{start.isoformat()}_to_{end.isoformat()}"
+    raw_subject_id = request.args.get("subject_id", "").strip()
+    subject_id = None
+    if raw_subject_id:
+        try:
+            candidate_id = int(raw_subject_id)
+        except ValueError:
+            flash("That subject filter is invalid; showing all subjects.", "error")
+        else:
+            if candidate_id < 1 or db.session.get(Subject, candidate_id) is None:
+                flash("That subject does not exist; showing all subjects.", "error")
+            else:
+                subject_id = candidate_id
 
-    if fmt == "xlsx":
-        return send_file(
-            _rows_to_xlsx(table), as_attachment=True,
-            download_name=f"{base_name}.xlsx", mimetype=XLSX_MIMETYPE,
-        )
+    return target_date, subject_id
+
+
+def _monthly_report_filters():
+    today = date_cls.today()
+    raw_year = request.args.get("year", "").strip()
+    raw_month = request.args.get("month", "").strip()
+
+    year = today.year
+    if raw_year:
+        try:
+            candidate_year = int(raw_year)
+            if not 1 <= candidate_year <= 9999:
+                raise ValueError
+            year = candidate_year
+        except ValueError:
+            flash("Year must be between 1 and 9999; showing the current year.", "error")
+
+    month = today.month
+    if raw_month:
+        try:
+            candidate_month = int(raw_month)
+            if not 1 <= candidate_month <= 12:
+                raise ValueError
+            month = candidate_month
+        except ValueError:
+            flash("Month must be between 1 and 12; showing the current month.", "error")
+
+    return year, month
+
+
+@app.route("/daily_attendance")
+@admin_required
+def daily_attendance():
+    target_date, subject_id = _daily_report_filters()
+    data = report_service.get_daily_attendance(target_date, subject_id)
+    subjects = db.session.execute(
+        db.select(Subject).order_by(Subject.subject_code)
+    ).scalars().all()
+    return render_template(
+        "daily_attendance.html",
+        data=data,
+        target_date=target_date,
+        subjects=subjects,
+        selected_subject_id=subject_id,
+        export_url=url_for(
+            "daily_attendance_export",
+            date=target_date.isoformat(),
+            subject_id=subject_id or "",
+        ),
+    )
+
+
+@app.route("/daily_attendance/export")
+@admin_required
+def daily_attendance_export():
+    target_date, subject_id = _daily_report_filters()
+    data = report_service.get_daily_attendance(target_date, subject_id)
     return send_file(
-        _rows_to_csv_buffer(table), as_attachment=True,
-        download_name=f"{base_name}.csv", mimetype="text/csv",
+        io.BytesIO(report_service.daily_report_to_csv_bytes(data)),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name=f"daily_attendance_{target_date.isoformat()}.csv",
+    )
+
+
+@app.route("/monthly_report")
+@admin_required
+def monthly_report():
+    year, month = _monthly_report_filters()
+    data = report_service.get_monthly_report(year, month)
+    session_dates = db.session.execute(
+        db.select(ClassSession.session_date).distinct()
+    ).scalars().all()
+    report_years = sorted(
+        {session_date.year for session_date in session_dates} | {year, date_cls.today().year},
+        reverse=True,
+    )
+    return render_template(
+        "monthly_report.html",
+        data=data,
+        year=year,
+        month=month,
+        report_years=report_years,
+        export_url=url_for("monthly_report_export", year=year, month=month),
+    )
+
+
+@app.route("/monthly_report/export")
+@admin_required
+def monthly_report_export():
+    year, month = _monthly_report_filters()
+    data = report_service.get_monthly_report(year, month)
+    return send_file(
+        io.BytesIO(report_service.monthly_report_to_csv_bytes(data)),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name=f"monthly_report_{year}_{month:02d}.csv",
     )
 
 
