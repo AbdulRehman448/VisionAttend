@@ -15,7 +15,8 @@
         <p class="session-eyebrow">Live Session</p>
         <h1 class="card-title" style="text-align:left; margin-bottom:0.25rem;">Attendance Session</h1>
         <p class="card-subtitle" style="text-align:left; margin-bottom:0;">
-          {{ today.strftime('%A, %d %B %Y') }} — each student is filed under their own class
+          {{ subject_code }} — {{ subject_name }}<br>
+          {{ today.strftime('%A, %d %B %Y') }}
         </p>
       </div>
 
@@ -34,6 +35,10 @@
           <div class="info-label">Checked In</div>
           <div class="info-value" id="checked-in-count">0</div>
         </div>
+        <div class="info-tile">
+          <div class="info-label">Pending Review</div>
+          <div class="info-value" id="pending-review-count">0</div>
+        </div>
       </div>
 
       <div class="status-panel">
@@ -50,10 +55,14 @@
         <a href="{{ url_for('take_attendance') }}" class="btn btn-outline">
           <i class="fa-solid fa-arrow-left"></i> Back
         </a>
+        <a href="{{ url_for('review_session', session_id=class_session_id) }}" class="btn btn-outline">
+          Review Session
+        </a>
       </div>
 
       <p class="card-subtitle" style="margin:0;">
-        Check-ins are saved the moment they happen — ending the session just closes the camera.
+        Confirmed check-ins are saved to this class session. Review and finalize after ending;
+        unmarked students are not absent until you finalize.
       </p>
     </div>
   </div>
@@ -70,6 +79,7 @@
     const statusMessageElement = document.getElementById("status-message");
     const recognizedStudentElement = document.getElementById("recognized-student");
     const checkedInCountElement = document.getElementById("checked-in-count");
+    const pendingReviewCountElement = document.getElementById("pending-review-count");
     const checkedInListElement = document.getElementById("checked-in-list");
     const finishButton = document.getElementById("finish-button");
 
@@ -213,6 +223,9 @@
           if (typeof payload.checked_in_count === "number") {
             checkedInCountElement.textContent = String(payload.checked_in_count);
           }
+          if (typeof payload.pending_review_count === "number") {
+            pendingReviewCountElement.textContent = String(payload.pending_review_count);
+          }
           renderCheckedIn(payload.checked_in);
         } catch (error) {
           setStatus("Frame processing failed. Please try again.");
@@ -250,8 +263,7 @@
         stopCamera();
         window.location.href = payload.next_url;
       } catch (error) {
-        // Check-ins are already saved server-side, so a failure here only means the camera
-        // is still running -- nothing has been lost.
+        // The server retains the session until it accepts the end request.
         setStatus(error.message || "Failed to end the session.");
         finishButton.disabled = false;
         isFinishing = false;
