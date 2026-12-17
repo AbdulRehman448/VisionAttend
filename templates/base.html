@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}VisionAttend — AI Classroom Attendance{% endblock %}</title>
-  <link rel="icon" type="image/png" href="{{ url_for('static', filename='visionattend-logo.png') }}">
-  <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='visionattend-logo.png') }}">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='visionattend-logo.png') }}">
+  <link rel="icon" type="image/png" sizes="256x256" href="{{ url_for('static', filename='visionattend-icon.png') }}">
+  <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='visionattend-icon.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='visionattend-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.0/css/all.min.css">
   {% block head %}{% endblock %}
@@ -14,11 +14,7 @@
 <body class="{% block body_class %}{% endblock %}">
   <header class="navbar">
     <a href="{{ url_for('home') }}" class="navbar-brand" aria-label="VisionAttend home">
-      <img src="{{ url_for('static', filename='visionattend-logo.png') }}" class="navbar-logo" alt="" />
-      <span class="navbar-brand-copy">
-        <span class="navbar-brand-name">VisionAttend</span>
-        <span class="navbar-tagline">Face recognition attendance &amp; analytics</span>
-      </span>
+      <img src="{{ url_for('static', filename='visionattend-logo.png') }}" class="navbar-logo" alt="VisionAttend" />
     </a>
 
     <nav class="navbar-links">
@@ -69,8 +65,7 @@
     <div class="page-shell" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.5rem; text-align:left;">
       <div>
         <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem;">
-          <img src="{{ url_for('static', filename='visionattend-logo.png') }}" alt="VisionAttend" style="height:30px; width:auto; object-fit:contain;" />
-          <strong style="color:#0f172a; font-size:1rem;">VisionAttend</strong>
+          <img src="{{ url_for('static', filename='visionattend-logo.png') }}" alt="VisionAttend" style="height:54px; width:auto; object-fit:contain;" />
         </div>
         <p style="color:#475569; font-size:0.875rem; line-height:1.5; margin:0;">
           Subject-specific AI classroom attendance with manual review and finalized session reporting.
@@ -96,7 +91,7 @@
           <span class="role-badge">Session-Locked</span>
         </div>
         <p style="color:#64748b; font-size:0.8rem; margin-top:0.75rem;">
-          &copy; {{ current_year|default(2026) }} VisionAttend. All rights reserved.
+          &copy; {{ current_year|default(2026) }} All rights reserved.
         </p>
       </div>
     </div>
