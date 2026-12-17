@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Monthly Attendance Report{% endblock %}
+
+{% block content %}
+<div class="card card-wide">
+  <h1 class="card-title" style="text-align:left;">Monthly Attendance Report</h1>
+  <p class="card-subtitle" style="text-align:left;">
+    Only finalized (completed) class sessions are counted in attendance totals and percentages.
+  </p>
+
+  <form method="get" action="{{ url_for('monthly_report') }}" class="btn-group">
+    <div>
+      <label for="report-month">Month</label>
+      <select id="report-month" name="month">
+        {% for month_number in range(1, 13) %}
+        <option value="{{ month_number }}" {% if month == month_number %}selected{% endif %}>
+          {{ month_number }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="report-year">Year</label>
+      <select id="report-year" name="year">
+        {% for report_year in report_years %}
+        <option value="{{ report_year }}" {% if year == report_year %}selected{% endif %}>
+          {{ report_year }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary btn-auto">Apply Filters</button>
+    <a class="btn btn-outline btn-auto" href="{{ export_url }}">Export CSV</a>
+  </form>
+
+  <div class="info-tile-grid" style="margin-top:1.25rem;">
+    <div class="info-tile">
+      <div class="info-label">Held Sessions</div>
+      <div class="info-value">{{ data.total_held_sessions }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Registered Students</div>
+      <div class="info-value">{{ data.total_students }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Overall Class Attendance</div>
+      <div class="info-value">
+        {% if data.overall_class_percentage is not none %}
+        {{ data.overall_class_percentage }}%
+        {% else %}
+        N/A
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Subject-wise Class Summary</h2>
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Held Sessions</th>
+          <th>Present Marks</th>
+          <th>Possible Marks</th>
+          <th>Class Attendance</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for summary in data.subject_summaries %}
+        <tr>
+          <td><strong>{{ summary.subject.subject_code }}</strong> — {{ summary.subject.subject_name }}</td>
+          <td>{{ summary.held_sessions }}</td>
+          <td>{{ summary.total_present }}</td>
+          <td>{{ summary.total_possible }}</td>
+          <td>
+            {% if summary.class_percentage is not none %}
+            {{ summary.class_percentage }}%
+            {% else %}
+            N/A
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">No subjects are available for this report period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Per-student Attendance Matrix</h2>
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th rowspan="2">Student</th>
+          {% for subject in data.subjects %}
+          <th colspan="2">{{ subject.subject_code }}</th>
+          {% endfor %}
+          <th rowspan="2">Total Attended</th>
+          <th rowspan="2">Total Held</th>
+          <th rowspan="2">Overall</th>
+        </tr>
+        <tr>
+          {% for subject in data.subjects %}
+          <th>Attended / Held</th>
+          <th>%</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in data.student_rows %}
+        <tr>
+          <td>{{ row.student.name }}</td>
+          {% for cell in row.subjects %}
+          <td>{{ cell.attended }} / {{ cell.held }}</td>
+          <td>
+            {% if cell.percentage is not none %}
+            {{ cell.percentage }}%
+            {% else %}
+            N/A
+            {% endif %}
+          </td>
+          {% endfor %}
+          <td>{{ row.total_attended }}</td>
+          <td>{{ row.total_held }}</td>
+          <td>
+            {% if row.overall_percentage is not none %}
+            {{ row.overall_percentage }}%
+            {% else %}
+            N/A
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ 4 + data.subjects|length * 2 }}">No students are registered.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
