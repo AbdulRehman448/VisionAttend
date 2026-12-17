@@ -4,10 +4,12 @@
 
 {% block content %}
 <div class="card login-panel">
-  <div class="login-brand-mark" aria-hidden="true">
-    <i class="fa-solid fa-shield-halved"></i>
-  </div>
-  <p class="login-brand">VisionAttend</p>
+  <img
+    src="{{ url_for('static', filename='visionattend-logo.png') }}"
+    class="login-brand-logo"
+    alt="VisionAttend"
+  />
+  <p class="login-brand">AI Classroom Attendance</p>
   <h1 class="card-title">Welcome back</h1>
   <p class="card-subtitle">Sign in to manage and review classroom attendance.</p>
 

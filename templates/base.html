@@ -10,9 +10,12 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <header class="navbar">
-    <a href="{{ url_for('home') }}" class="navbar-brand">
-      VisionAttend
-      <span class="navbar-tagline">Face recognition attendance &amp; analytics</span>
+    <a href="{{ url_for('home') }}" class="navbar-brand" aria-label="VisionAttend home">
+      <img src="{{ url_for('static', filename='visionattend-logo.png') }}" class="navbar-logo" alt="" />
+      <span class="navbar-brand-copy">
+        <span class="navbar-brand-name">VisionAttend</span>
+        <span class="navbar-tagline">Face recognition attendance &amp; analytics</span>
+      </span>
     </a>
 
     <nav class="navbar-links">
