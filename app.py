@@ -5,13 +5,11 @@ from datetime import datetime, date as date_cls, timedelta
 from collections import defaultdict
 from urllib.parse import urlparse
 from cryptography.fernet import Fernet, InvalidToken
-from openpyxl import Workbook
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import os
 import io
-import csv
 import re
 import base64
 import secrets
@@ -425,60 +423,6 @@ def _extract_face_encoding_from_upload(file_storage):
 
     return serialize_face_encoding(face_encodings[0]), None
 
-
-def _resolve_attendance_file(file_path):
-    """Resolve a query-string file path safely inside ATTENDANCE_ROOT, or return None.
-
-    Accepts a path relative to ATTENDANCE_ROOT ("BatchA/July/Math_2026-07-14.csv"), which is
-    what report URLs now carry, or the legacy project-relative form
-    ("static/attendance/BatchA/...") so older bookmarked links keep working. Anything that
-    resolves outside ATTENDANCE_ROOT is rejected.
-    """
-    if not file_path:
-        return None
-
-    abs_root = os.path.abspath(ATTENDANCE_ROOT)
-    if os.path.isabs(file_path):
-        candidates = [file_path]
-    else:
-        candidates = [os.path.join(abs_root, file_path), os.path.join(BASE_DIR, file_path)]
-
-    for candidate in candidates:
-        abs_file = os.path.abspath(candidate)
-        if abs_file.startswith(abs_root + os.sep) and os.path.isfile(abs_file):
-            return abs_file
-    return None
-
-
-def _sanitize_cell(value):
-    """Guard against CSV/spreadsheet formula injection. A cell whose text begins with a
-    formula-trigger character gets a leading single quote so Excel/Sheets/LibreOffice treat
-    it as literal text instead of executing it (e.g. a student named '=HYPERLINK(...)')."""
-    text = "" if value is None else str(value)
-    if text[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        return "'" + text
-    return text
-
-
-def _rows_to_xlsx(rows, sheet_title="Attendance"):
-    wb = Workbook()
-    ws = wb.active
-    ws.title = sheet_title
-    for row in rows:
-        ws.append([_sanitize_cell(cell) for cell in row])
-    buffer = io.BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    return buffer
-
-
-def _rows_to_csv_buffer(rows):
-    text_buffer = io.StringIO()
-    csv.writer(text_buffer).writerows([_sanitize_cell(cell) for cell in row] for row in rows)
-    return io.BytesIO(text_buffer.getvalue().encode("utf-8"))
-
-
-XLSX_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 # Generated charts are throwaway render artifacts -- the viewer loads one immediately after
 # it is written. Anything older than this is swept on the next render so the folder can't
