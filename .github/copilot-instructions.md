@@ -41,5 +41,5 @@
 - [x] `templates/subjects.html` created.
 - [ ] Finish Step 11: fix `templates/base.html` (`VisionAttend` branding + restore `Students` link alongside `Subjects`), clean duplicate lines in `.gitignore`, and add `DATABASE_URL`, `UNCERTAIN_MATCH_TOLERANCE`, subject seeding, and `/subjects` routes to `app.py`.
 - [x] Step 12: Wire subject selection -> `ClassSession` -> session-specific webcam recognition -> `SessionDetection` review queue -> finalize/cancel session routes and templates.
-- [ ] Step 13: Wire `services/report_service.py` into daily report, monthly report, CSV export, and overview dashboard.
+- [x] Step 13: Wire `services/report_service.py` into daily report, monthly report, CSV export, and overview dashboard.
 - [ ] Step 14: End-to-end testing (multi-subject same day, duplicates, unknown faces, finalization, monthly math, CSV export, unauthorized access) + final `README.md`.
