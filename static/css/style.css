@@ -963,12 +963,13 @@ textarea {
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 768px) {
   .navbar {
     height: auto;
     min-height: 64px;
-    padding: 0.75rem 1.25rem;
+    padding: 0.5rem 1rem;
     flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .navbar-links {
@@ -1596,5 +1597,240 @@ textarea:focus {
 
   .scanner-chip {
     font-size: 0.66rem;
+  }
+}
+
+/* ===== Responsive Layout ===== */
+
+.navbar-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--neutral-dark);
+  cursor: pointer;
+}
+
+.navbar-toggle span {
+  display: block;
+  width: 20px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+@media (max-width: 1024px) {
+  .navbar {
+    padding: 0 1rem;
+  }
+
+  .navbar-links {
+    gap: 0.1rem;
+  }
+
+  .navbar-links a {
+    padding: 0.3rem 0.42rem;
+    font-size: 0.8rem;
+  }
+
+  .navbar-links a.navbar-cta {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .hero,
+  .session-grid,
+  .summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .two-col {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  .navbar {
+    height: auto;
+    min-height: 64px;
+    padding: 0.5rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .navbar-toggle {
+    display: inline-flex;
+    flex: 0 0 44px;
+    margin-left: auto;
+  }
+
+  .navbar-links {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+    width: 100%;
+    padding: 0.25rem 0 0.75rem;
+  }
+
+  .navbar-links.is-open {
+    display: flex;
+  }
+
+  .navbar-links a,
+  .navbar-links a.navbar-cta {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.875rem;
+  }
+
+  .navbar-links .navbar-user {
+    width: 100%;
+    min-height: 44px;
+    justify-content: space-between;
+    padding: 0.5rem 0.8rem;
+  }
+
+  .main-content {
+    width: 100%;
+    padding: 1.75rem 0;
+  }
+
+  .page-shell {
+    width: 100%;
+    min-width: 0;
+    padding: 0 0.85rem;
+  }
+
+  .card {
+    padding: 1.15rem;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .hero-title {
+    font-size: clamp(1.75rem, 6vw, 2.75rem);
+  }
+
+  .hero-actions,
+  .btn-group,
+  .btn-group-inline,
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-group > *,
+  .filter-bar > *,
+  form[action*="/subjects/new"] > div {
+    width: 100%;
+  }
+
+  .btn-group .btn,
+  .filter-bar .btn,
+  .card form .btn,
+  .card a[href*="/students/new"] {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .card form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .card form select,
+  .card form textarea,
+  .filter-bar input,
+  .filter-bar select,
+  .btn-group input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .btn-group select {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  form[action*="/subjects/new"] {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  form[action*="/subjects/new"] > div {
+    min-width: 0 !important;
+  }
+
+  .table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table {
+    min-width: 640px;
+  }
+
+  .info-tile-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .session-video-panel,
+  .session-video-panel video {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .session-video-panel video {
+    height: auto;
+  }
+
+  .workflow-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-tab {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+
+  .footer-content {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .footer {
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .navbar-tagline {
+    display: none;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+
+  .info-tile-grid {
+    grid-template-columns: 1fr;
   }
 }
