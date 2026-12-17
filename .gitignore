@@ -22,3 +22,9 @@ Photos/
 .pytest_cache/
 .coverage
 htmlcov/
+
+*.db.*
+*.bak.*
+
+*.db.*
+*.bak.*

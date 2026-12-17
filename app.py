@@ -22,7 +22,9 @@ from functools import wraps
 import numpy as np
 from dotenv import load_dotenv
 
-from models import db, User, Batch, Student, AttendanceRecord
+from models import db, User, Batch, Student, Subject, ClassSession, AttendanceRecord, SessionDetection
+from services import attendance_service, report_service
+
 
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
