@@ -1,75 +1,99 @@
 {% extends "base.html" %}
 
-{% block title %}Attendance Report{% endblock %}
+{% block title %}Overview Dashboard{% endblock %}
 
 {% block content %}
 <div class="card card-wide">
-  <h2 class="card-title">
-    <img src="{{ url_for('static', filename='to-do-list.gif') }}" alt="Report" class="card-icon" style="display:inline;width:40px;height:40px;vertical-align:middle;margin:0 0.5rem 0 0;" />
-    Attendance Report
-  </h2>
-  <p class="card-subtitle">{{ title if title else 'Review individual records and a quick attendance summary.' }}</p>
+  <h1 class="card-title" style="text-align:left;">Overview Dashboard</h1>
+  <p class="card-subtitle" style="text-align:left;">{{ today.strftime('%A, %d %B %Y') }}</p>
 
-  <!-- Attendance Table -->
-  {% if rows %}
+  <div class="info-tile-grid">
+    <div class="info-tile">
+      <div class="info-label">Registered Students</div>
+      <div class="info-value">{{ registered_student_count }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Active Subjects</div>
+      <div class="info-value">{{ active_subject_count }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Completed Sessions</div>
+      <div class="info-value">{{ completed_session_count }}</div>
+    </div>
+  </div>
+
+  <div class="btn-group" style="margin-top:1.25rem;">
+    <a class="btn btn-success" href="{{ url_for('take_attendance') }}">Start Session</a>
+    <a class="btn btn-outline" href="{{ url_for('daily_attendance') }}">Daily Attendance</a>
+    <a class="btn btn-outline" href="{{ url_for('monthly_report') }}">Monthly Report</a>
+    <a class="btn btn-outline" href="{{ url_for('list_students') }}">Students</a>
+    <a class="btn btn-outline" href="{{ url_for('list_subjects') }}">Subjects</a>
+  </div>
+</div>
+
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Today's Sessions</h2>
+  {% if today_sessions %}
   <div class="table-container">
     <table class="table">
       <thead>
         <tr>
-          {% for col in header %}
-          <th>{{ col }}</th>
-          {% endfor %}
+          <th>Subject</th>
+          <th>Start</th>
+          <th>End</th>
+          <th>Status</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
-        {% for row in rows %}
+        {% for session in today_sessions %}
         <tr>
-          {% for item in row %}
-          <td>{{ item }}</td>
-          {% endfor %}
+          <td><strong>{{ session.subject.subject_code }}</strong> — {{ session.subject.subject_name }}</td>
+          <td>{{ session.start_time }}</td>
+          <td>{{ session.end_time or '—' }}</td>
+          <td><span class="role-badge">{{ session.status }}</span></td>
+          <td><a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty-state">No attendance rows found for this session.</p>
+  <p>No sessions have been started today.</p>
   {% endif %}
+</div>
 
-  <!-- Summary Cards -->
-  <div class="summary-grid">
-    <div class="summary-card total">
-      <div class="summary-label">🧮 Total Students</div>
-      <div class="summary-value">{{ summary['Total'] }}</div>
-    </div>
-    <div class="summary-card present">
-      <div class="summary-label">✅ Present</div>
-      <div class="summary-value">{{ summary['Present'] }}</div>
-    </div>
-    <div class="summary-card absent">
-      <div class="summary-label">🚫 Absent</div>
-      <div class="summary-value">{{ summary['Absent'] }}</div>
-    </div>
+<div class="card card-wide">
+  <h2 class="card-title" style="text-align:left;">Recent Class Session History</h2>
+  {% if recent_sessions %}
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Subject</th>
+          <th>Start</th>
+          <th>End</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for session in recent_sessions %}
+        <tr>
+          <td>{{ session.session_date.strftime('%Y-%m-%d') }}</td>
+          <td><strong>{{ session.subject.subject_code }}</strong> — {{ session.subject.subject_name }}</td>
+          <td>{{ session.start_time }}</td>
+          <td>{{ session.end_time or '—' }}</td>
+          <td><span class="role-badge">{{ session.status }}</span></td>
+          <td><a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-
-  <div class="btn-group btn-group-inline" style="margin-top:1.5rem;">
-    {% if file %}
-    <a href="{{ url_for('download_attendance_report', file=file, format='csv') }}" class="btn btn-outline btn-auto">
-      <i class="fas fa-file-csv"></i> Download CSV
-    </a>
-    <a href="{{ url_for('download_attendance_report', file=file, format='xlsx') }}" class="btn btn-outline btn-auto">
-      <i class="fas fa-file-excel"></i> Download Excel
-    </a>
-    {% endif %}
-    {% if current_user.role == 'Admin' %}
-    <a href="{{ url_for('attendance_report') }}" class="btn btn-primary btn-auto">
-      <i class="fas fa-arrow-left"></i> Back to Dashboard
-    </a>
-    {% else %}
-    <a href="{{ url_for('home') }}" class="btn btn-primary btn-auto">
-      <i class="fas fa-arrow-left"></i> Back to Home
-    </a>
-    {% endif %}
-  </div>
+  {% else %}
+  <p>No class sessions have been recorded yet.</p>
+  {% endif %}
 </div>
 {% endblock %}
