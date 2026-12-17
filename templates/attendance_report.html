@@ -52,7 +52,22 @@
           <td>{{ session.start_time }}</td>
           <td>{{ session.end_time or '—' }}</td>
           <td><span class="role-badge">{{ session.status }}</span></td>
-          <td><a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a></td>
+          <td>
+            <div class="btn-group">
+              <a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a>
+              {% if current_user.role == 'Admin' %}
+              <form
+                method="post"
+                action="{{ url_for('delete_session', session_id=session.id) }}"
+                onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
+              >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next" value="{{ url_for('attendance_report') }}" />
+                <button type="submit" class="btn btn-danger btn-auto">Delete</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -86,7 +101,22 @@
           <td>{{ session.start_time }}</td>
           <td>{{ session.end_time or '—' }}</td>
           <td><span class="role-badge">{{ session.status }}</span></td>
-          <td><a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a></td>
+          <td>
+            <div class="btn-group">
+              <a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">Review</a>
+              {% if current_user.role == 'Admin' %}
+              <form
+                method="post"
+                action="{{ url_for('delete_session', session_id=session.id) }}"
+                onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
+              >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="next" value="{{ url_for('attendance_report') }}" />
+                <button type="submit" class="btn btn-danger btn-auto">Delete</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
