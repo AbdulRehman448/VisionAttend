@@ -46,13 +46,20 @@
       <span class="scanner-scan-line" aria-hidden="true"></span>
       <div class="scanner-frame-caption">
         <i class="fa-solid fa-shield-halved"></i>
-        <span>Session-bound recognition</span>
+        <span id="scanner-caption-text">Session-bound recognition</span>
+        <span class="scanner-hud-pill" id="scanner-hud-pill">READY</span>
       </div>
     </div>
-    <div class="scanner-chips" aria-label="System capabilities">
-      <span class="scanner-chip"><i class="fa-solid fa-book-open"></i> Subject-Specific</span>
-      <span class="scanner-chip"><i class="fa-solid fa-list-check"></i> Review Queue</span>
-      <span class="scanner-chip"><i class="fa-solid fa-lock"></i> Session Locked</span>
+    <div class="scanner-chips" role="group" aria-label="Interactive scanner capability preview">
+      <button type="button" class="scanner-chip is-active" data-preview-caption="Session-bound recognition" data-preview-hud="SUBJECT LOCKED" data-workflow-index="0">
+        <i class="fa-solid fa-book-open"></i> Subject-Specific
+      </button>
+      <button type="button" class="scanner-chip" data-preview-caption="Unknown faces queued for operator review" data-preview-hud="REVIEW QUEUE" data-workflow-index="2">
+        <i class="fa-solid fa-list-check"></i> Review Queue
+      </button>
+      <button type="button" class="scanner-chip" data-preview-caption="Fernet-encrypted vectors & session lock" data-preview-hud="ENCRYPTED" data-workflow-index="1">
+        <i class="fa-solid fa-lock"></i> Session Locked
+      </button>
     </div>
   </div>
 </section>
@@ -150,6 +157,9 @@
 <script>
   (function () {
     const tabs = Array.from(document.querySelectorAll(".workflow-tab"));
+    const chips = Array.from(document.querySelectorAll(".scanner-chip[data-workflow-index]"));
+    const scannerCaptionText = document.getElementById("scanner-caption-text");
+    const scannerHudPill = document.getElementById("scanner-hud-pill");
 
     function activateTab(tab, moveFocus) {
       tabs.forEach(function (item) {
@@ -170,6 +180,23 @@
         tab.focus();
       }
     }
+
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        chips.forEach(function (c) { c.classList.remove("is-active"); });
+        chip.classList.add("is-active");
+        if (scannerCaptionText && chip.dataset.previewCaption) {
+          scannerCaptionText.textContent = chip.dataset.previewCaption;
+        }
+        if (scannerHudPill && chip.dataset.previewHud) {
+          scannerHudPill.textContent = chip.dataset.previewHud;
+        }
+        const targetIndex = parseInt(chip.dataset.workflowIndex || "0", 10);
+        if (tabs[targetIndex]) {
+          activateTab(tabs[targetIndex], false);
+        }
+      });
+    });
 
     tabs.forEach(function (tab, index) {
       tab.addEventListener("click", function () {
