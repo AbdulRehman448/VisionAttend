@@ -5,9 +5,25 @@
 {% block content %}
 <div class="card card-wide" style="max-width: 1100px;">
   <div class="session-grid">
-    <div class="session-video-panel">
+    <div class="session-video-panel" id="video-panel">
+      <div class="session-video-hud">
+        <span class="live-pill" id="live-pill">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="live-pill-text">CONNECTING</span>
+        </span>
+        <span class="live-pill" id="session-timer">00:00</span>
+      </div>
+      <div class="session-video-reticle" aria-hidden="true"></div>
       <video id="camera-feed" autoplay playsinline muted></video>
       <canvas id="capture-canvas" style="display:none;"></canvas>
+      <div class="session-video-controls">
+        <button id="toggle-scan-button" type="button" class="btn btn-outline btn-auto">
+          <i class="fa-solid fa-pause"></i> Pause Scanning
+        </button>
+        <button id="toggle-sound-button" type="button" class="btn btn-outline btn-auto" aria-pressed="true">
+          <i class="fa-solid fa-volume-high"></i> Chime: On
+        </button>
+      </div>
     </div>
 
     <div class="session-info">
@@ -20,7 +36,7 @@
         </p>
       </div>
 
-      <div class="status-panel">
+      <div class="status-panel" id="status-panel">
         <div class="status-label">Status</div>
         <p id="status-message" class="status-message">Requesting camera access...</p>
         <p id="recognized-student" class="status-sub">No student recognized yet.</p>
@@ -74,6 +90,10 @@
     const attendanceToken = "{{ attendance_token }}";
     const frameIntervalMs = {{ frame_interval_ms }};
     const geofenceEnabled = {{ 'true' if geofence_enabled else 'false' }};
+    const videoPanel = document.getElementById("video-panel");
+    const livePill = document.getElementById("live-pill");
+    const livePillText = document.getElementById("live-pill-text");
+    const timerElement = document.getElementById("session-timer");
     const videoElement = document.getElementById("camera-feed");
     const canvasElement = document.getElementById("capture-canvas");
     const statusMessageElement = document.getElementById("status-message");
@@ -82,17 +102,70 @@
     const pendingReviewCountElement = document.getElementById("pending-review-count");
     const checkedInListElement = document.getElementById("checked-in-list");
     const finishButton = document.getElementById("finish-button");
+    const toggleScanButton = document.getElementById("toggle-scan-button");
+    const toggleSoundButton = document.getElementById("toggle-sound-button");
 
     let mediaStream = null;
     let captureTimer = null;
     let isProcessingFrame = false;
     let isFinishing = false;
+    let isPaused = false;
+    let soundEnabled = true;
+    let lastCheckedInCount = 0;
+    const sessionStartedAt = Date.now();
+
+    function playCheckInChime() {
+      if (!soundEnabled) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.26);
+      } catch (e) {
+        // Ignore audio autoplay restriction errors
+      }
+    }
+
+    function updateTimer() {
+      const elapsedSec = Math.floor((Date.now() - sessionStartedAt) / 1000);
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+      const secs = String(elapsedSec % 60).padStart(2, "0");
+      if (timerElement) timerElement.textContent = mins + ":" + secs;
+    }
+    const clockInterval = window.setInterval(updateTimer, 1000);
+
+    function setVisualState(stateName) {
+      if (!videoPanel) return;
+      videoPanel.classList.remove("state-recognized", "state-review");
+      if (stateName) {
+        videoPanel.classList.add(stateName);
+      }
+    }
 
     function setStatus(message, recognizedStudent = null) {
       statusMessageElement.textContent = message;
       recognizedStudentElement.textContent = recognizedStudent
         ? `Recognized student: ${recognizedStudent}`
         : "No student recognized yet.";
+
+      const lower = (message || "").toLowerCase();
+      if (lower.includes("marked present") || lower.includes("already marked present")) {
+        setVisualState("state-recognized");
+      } else if (lower.includes("review") || lower.includes("please ") || lower.includes("blurry") || lower.includes("dark") || lower.includes("angle")) {
+        setVisualState("state-review");
+      } else {
+        setVisualState(null);
+      }
     }
 
     function renderCheckedIn(entries) {
@@ -108,8 +181,9 @@
 
       // Built with textContent rather than innerHTML: student names come from the database
       // and must never be interpreted as markup.
-      for (const entry of entries) {
+      entries.forEach(function (entry, idx) {
         const item = document.createElement("li");
+        if (idx === 0) item.className = "is-new";
         const who = document.createElement("strong");
         who.textContent = entry.name;
         const detail = document.createElement("span");
@@ -117,7 +191,33 @@
         detail.textContent = ` — ${entry.batch} at ${entry.time}`;
         item.append(who, detail);
         checkedInListElement.append(item);
-      }
+      });
+    }
+
+    if (toggleScanButton) {
+      toggleScanButton.addEventListener("click", function () {
+        isPaused = !isPaused;
+        livePill.classList.toggle("is-paused", isPaused);
+        livePillText.textContent = isPaused ? "PAUSED" : "LIVE SCANNING";
+        toggleScanButton.innerHTML = isPaused
+          ? "<i class='fa-solid fa-play'></i> Resume Scanning"
+          : "<i class='fa-solid fa-pause'></i> Pause Scanning";
+        if (isPaused) {
+          setStatus("Scanning paused. Click Resume Scanning when ready.");
+        } else {
+          setStatus("Camera ready. Looking for face...");
+        }
+      });
+    }
+
+    if (toggleSoundButton) {
+      toggleSoundButton.addEventListener("click", function () {
+        soundEnabled = !soundEnabled;
+        toggleSoundButton.setAttribute("aria-pressed", String(soundEnabled));
+        toggleSoundButton.innerHTML = soundEnabled
+          ? "<i class='fa-solid fa-volume-high'></i> Chime: On"
+          : "<i class='fa-solid fa-volume-xmark'></i> Chime: Off";
+      });
     }
 
     async function startCamera() {
@@ -127,9 +227,12 @@
           audio: false,
         });
         videoElement.srcObject = mediaStream;
+        livePillText.textContent = "LIVE SCANNING";
         setStatus("Camera ready. Looking for face...");
         startFrameLoop();
       } catch (error) {
+        livePill.classList.add("is-paused");
+        livePillText.textContent = "CAMERA OFF";
         setStatus("Camera access was denied or is unavailable.");
       }
     }
@@ -173,6 +276,7 @@
     }
 
     function stopCamera() {
+      window.clearInterval(clockInterval);
       if (captureTimer) {
         clearInterval(captureTimer);
         captureTimer = null;
@@ -186,7 +290,7 @@
 
     function startFrameLoop() {
       captureTimer = window.setInterval(async () => {
-        if (isProcessingFrame || isFinishing) {
+        if (isProcessingFrame || isFinishing || isPaused) {
           return;
         }
 
@@ -221,6 +325,10 @@
 
           setStatus(payload.message, payload.recognized_student);
           if (typeof payload.checked_in_count === "number") {
+            if (payload.checked_in_count > lastCheckedInCount) {
+              playCheckInChime();
+            }
+            lastCheckedInCount = payload.checked_in_count;
             checkedInCountElement.textContent = String(payload.checked_in_count);
           }
           if (typeof payload.pending_review_count === "number") {
@@ -242,6 +350,8 @@
 
       isFinishing = true;
       finishButton.disabled = true;
+      finishButton.classList.add("is-loading");
+      finishButton.innerHTML = "<span class='btn-spinner' aria-hidden='true'></span> Ending session...";
       setStatus("Ending session...");
 
       try {
@@ -266,6 +376,8 @@
         // The server retains the session until it accepts the end request.
         setStatus(error.message || "Failed to end the session.");
         finishButton.disabled = false;
+        finishButton.classList.remove("is-loading");
+        finishButton.innerHTML = "<i class='fa-solid fa-flag-checkered'></i> End Session";
         isFinishing = false;
       }
     }
