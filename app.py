@@ -2,12 +2,8 @@ from flask import Flask, render_template, request, redirect, url_for, flash, abo
 from flask_login import LoginManager, current_user, login_user, logout_user, login_required
 from flask_wtf import CSRFProtect
 from datetime import datetime, date as date_cls, timedelta
-from collections import defaultdict
 from urllib.parse import urlparse
 from cryptography.fernet import Fernet, InvalidToken
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 import os
 import io
 import re
@@ -74,14 +70,6 @@ db.init_app(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = "login"
-
-# Directories for attendance CSVs and generated charts. Anchored to BASE_DIR rather than
-# the process working directory, so the app reads and writes the same files no matter
-# where it was launched from.
-ATTENDANCE_ROOT = os.path.join(BASE_DIR, 'static', 'attendance')
-ANALYTICS_ROOT = os.path.join(BASE_DIR, 'static', 'generated_analytics')
-os.makedirs(ATTENDANCE_ROOT, exist_ok=True)
-os.makedirs(ANALYTICS_ROOT, exist_ok=True)
 
 # Batches. Attendance is recorded per student per day; a recognized student is filed under
 # whichever batch they belong to, so nothing is selected when a session starts.
@@ -421,59 +409,6 @@ def _extract_face_encoding_from_upload(file_storage):
         return None, "Multiple faces were detected; upload a photo with exactly one face."
 
     return serialize_face_encoding(face_encodings[0]), None
-
-
-# Generated charts are throwaway render artifacts -- the viewer loads one immediately after
-# it is written. Anything older than this is swept on the next render so the folder can't
-# grow without bound.
-ANALYTICS_RETENTION_SECONDS = 60 * 60
-
-
-def _prune_old_analytics_charts():
-    now = time.time()
-    for filename in os.listdir(ANALYTICS_ROOT):
-        path = os.path.join(ANALYTICS_ROOT, filename)
-        try:
-            if os.path.isfile(path) and now - os.path.getmtime(path) > ANALYTICS_RETENTION_SECONDS:
-                os.remove(path)
-        except OSError:
-            pass  # Another worker got there first, or the file is locked; harmless.
-
-
-def _build_trend_chart(present_by_day, roster_size, start, end):
-    """Line chart of daily attendance rate per batch. Returns a static-relative path, or
-    None when there's nothing to plot."""
-    if not present_by_day:
-        return None
-
-    series = defaultdict(dict)
-    for (batch_name, day), present_ids in present_by_day.items():
-        total = roster_size.get(batch_name, 0)
-        if total:
-            series[batch_name][day] = 100 * len(present_ids) / total
-
-    if not series:
-        return None
-
-    fig, axis = plt.subplots(figsize=(10, 4.5))
-    for batch_name in sorted(series):
-        days = sorted(series[batch_name])
-        axis.plot(days, [series[batch_name][d] for d in days], marker="o", label=batch_name)
-
-    axis.set_ylim(0, 105)
-    axis.set_ylabel("Attendance rate (%)")
-    axis.set_title(f"Attendance rate: {start.isoformat()} to {end.isoformat()}")
-    axis.grid(True, axis="y", alpha=0.3)
-    axis.legend()
-    fig.autofmt_xdate()
-    fig.tight_layout()
-
-    _prune_old_analytics_charts()
-    stamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-    filename = f"trend_{start.isoformat()}_{end.isoformat()}_{stamp}.png"
-    fig.savefig(os.path.join(ANALYTICS_ROOT, filename))
-    plt.close(fig)
-    return f"generated_analytics/{filename}"
 
 
 def _is_safe_redirect_target(target):
