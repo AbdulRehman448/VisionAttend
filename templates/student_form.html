@@ -3,7 +3,7 @@
 {% block title %}{{ 'Edit' if student else 'Add' }} Student{% endblock %}
 
 {% block content %}
-<div class="card" style="margin: 0 auto;">
+<div class="card" style="margin: 0 auto; max-width: 560px;">
   <h1 class="card-title">{{ 'Edit' if student else 'Add' }} Student</h1>
 
   <form method="post" enctype="multipart/form-data">
@@ -11,6 +11,7 @@
     <div class="form-group">
       <label class="form-label" for="name">Name</label>
       <input type="text" id="name" name="name" required class="form-control"
+             placeholder="Enter full name"
              value="{{ student.name if student else '' }}">
     </div>
 
@@ -28,16 +29,176 @@
       <label class="form-label" for="photo">
         Photo{% if student %} (leave blank to keep the current face data){% endif %}
       </label>
+
+      <div class="photo-dropzone" id="photo-dropzone" tabindex="0" role="button" aria-label="Upload student photo or drag and drop">
+        <i class="fa-solid fa-cloud-arrow-up" style="font-size:1.5rem; color:var(--primary); margin-bottom:0.4rem;"></i>
+        <div style="font-weight:600; font-size:0.92rem;">Drag &amp; drop a photo here, or click to browse</div>
+        <div class="muted" style="font-size:0.8rem; margin-top:0.2rem;">Single clear face · PNG, JPG, JPEG, BMP (max 5 MB)</div>
+      </div>
+
       <input type="file" id="photo" name="photo" accept="image/*" class="form-control"
-             {% if not student %}required{% endif %}>
+             style="margin-top:0.5rem;" {% if not student %}required{% endif %}>
+
+      <div style="margin-top:0.65rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button type="button" id="open-webcam-btn" class="btn btn-outline btn-small">
+          <i class="fa-solid fa-camera"></i> Capture from Webcam
+        </button>
+      </div>
+
+      <div class="webcam-capture-box" id="webcam-capture-box" hidden>
+        <video id="student-webcam-video" autoplay playsinline muted></video>
+        <canvas id="student-webcam-canvas" hidden></canvas>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button type="button" id="snap-webcam-btn" class="btn btn-success btn-small">
+            <i class="fa-solid fa-circle-dot"></i> Take Snapshot
+          </button>
+          <button type="button" id="close-webcam-btn" class="btn btn-outline btn-small" style="color:#fff; border-color:rgba(255,255,255,0.3);">
+            Close Camera
+          </button>
+        </div>
+      </div>
+
+      <div class="photo-preview-box" id="photo-preview-box" hidden>
+        <img id="photo-preview-img" class="photo-preview-thumb" alt="Selected student photo preview" />
+        <div style="flex:1; min-width:0;">
+          <div id="photo-preview-name" style="font-weight:700; font-size:0.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+          <div id="photo-preview-size" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button type="button" id="photo-clear-btn" class="btn btn-outline btn-small">Clear</button>
+      </div>
     </div>
 
     <div class="btn-group btn-group-inline">
-      <button type="submit" class="btn btn-primary btn-auto">
+      <button type="submit" class="btn btn-primary btn-auto" data-loading-text="Saving...">
         <i class="fa-solid fa-floppy-disk"></i> Save
       </button>
       <a href="{{ url_for('list_students') }}" class="btn btn-outline btn-auto">Cancel</a>
     </div>
   </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const fileInput = document.getElementById("photo");
+    const dropzone = document.getElementById("photo-dropzone");
+    const previewBox = document.getElementById("photo-preview-box");
+    const previewImg = document.getElementById("photo-preview-img");
+    const previewName = document.getElementById("photo-preview-name");
+    const previewSize = document.getElementById("photo-preview-size");
+    const clearBtn = document.getElementById("photo-clear-btn");
+
+    const openCamBtn = document.getElementById("open-webcam-btn");
+    const camBox = document.getElementById("webcam-capture-box");
+    const camVideo = document.getElementById("student-webcam-video");
+    const camCanvas = document.getElementById("student-webcam-canvas");
+    const snapBtn = document.getElementById("snap-webcam-btn");
+    const closeCamBtn = document.getElementById("close-webcam-btn");
+    let camStream = null;
+
+    function showPreview(file) {
+      if (!file) {
+        previewBox.hidden = true;
+        previewImg.removeAttribute("src");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        previewImg.src = e.target.result;
+        previewName.textContent = file.name;
+        previewSize.textContent = (file.size / 1024).toFixed(1) + " KB";
+        previewBox.hidden = false;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener("change", function () {
+      showPreview(fileInput.files && fileInput.files[0]);
+    });
+
+    dropzone.addEventListener("click", function () {
+      fileInput.click();
+    });
+
+    dropzone.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    dropzone.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      dropzone.classList.add("is-dragover");
+    });
+
+    dropzone.addEventListener("dragleave", function () {
+      dropzone.classList.remove("is-dragover");
+    });
+
+    dropzone.addEventListener("drop", function (event) {
+      event.preventDefault();
+      dropzone.classList.remove("is-dragover");
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files.length) {
+        fileInput.files = files;
+        showPreview(files[0]);
+      }
+    });
+
+    clearBtn.addEventListener("click", function () {
+      fileInput.value = "";
+      showPreview(null);
+    });
+
+    function stopWebcam() {
+      if (camStream) {
+        camStream.getTracks().forEach(function (t) { t.stop(); });
+        camStream = null;
+      }
+      camBox.hidden = true;
+    }
+
+    if (openCamBtn) {
+      openCamBtn.addEventListener("click", async function () {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          alert("Webcam capture requires localhost or HTTPS.");
+          return;
+        }
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+          camVideo.srcObject = camStream;
+          camBox.hidden = false;
+        } catch (err) {
+          alert("Could not access webcam.");
+        }
+      });
+    }
+
+    if (closeCamBtn) {
+      closeCamBtn.addEventListener("click", stopWebcam);
+    }
+
+    if (snapBtn) {
+      snapBtn.addEventListener("click", function () {
+        if (!camVideo.videoWidth || !camVideo.videoHeight) return;
+        camCanvas.width = camVideo.videoWidth;
+        camCanvas.height = camVideo.videoHeight;
+        camCanvas.getContext("2d").drawImage(camVideo, 0, 0, camCanvas.width, camCanvas.height);
+        camCanvas.toBlob(function (blob) {
+          if (!blob) return;
+          const file = new File([blob], "webcam_snapshot.jpg", { type: "image/jpeg" });
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fileInput.files = dt.files;
+          showPreview(file);
+          stopWebcam();
+        }, "image/jpeg", 0.92);
+      });
+    }
+
+    window.addEventListener("beforeunload", stopWebcam);
+  })();
+</script>
 {% endblock %}
