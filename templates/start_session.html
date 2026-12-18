@@ -3,14 +3,18 @@
 {% block title %}Start Attendance Session{% endblock %}
 
 {% block content %}
-<div class="card">
-  <h1 class="card-title"><i class="fa-solid fa-camera"></i> Start Attendance Session</h1>
-  <p class="card-subtitle">{{ today.strftime('%A, %d %B %Y') }}</p>
+<div class="card card-wide" style="margin: 0 auto;">
+  <h1 class="card-title" style="text-align:left;"><i class="fa-solid fa-camera"></i> Start Attendance Session</h1>
+  <p class="card-subtitle" style="text-align:left;">{{ today.strftime('%A, %d %B %Y') }} · Choose a subject to launch live webcam recognition.</p>
 
   <div class="info-tile-grid">
     <div class="info-tile">
       <div class="info-label">Registered Students</div>
-      <div class="info-value">{{ total_students }}</div>
+      <div class="info-value" data-count-up>{{ total_students }}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Active Subjects</div>
+      <div class="info-value" data-count-up>{{ subjects|length }}</div>
     </div>
     <div class="info-tile">
       <div class="info-label">Location Check</div>
@@ -18,30 +22,137 @@
     </div>
   </div>
 
-  <form method="POST" action="{{ url_for('start_attendance') }}">
+  <form method="POST" action="{{ url_for('start_attendance') }}" id="start-session-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-    <div style="margin:1rem 0;">
-      <label for="subject_id" style="display:block; font-weight:600; margin-bottom:0.35rem;">Subject</label>
-      <select id="subject_id" name="subject_id" required class="form-control" {% if not subjects %}disabled{% endif %}>
-        <option value="" selected disabled>Select a subject</option>
+
+    <div style="margin:1.25rem 0 0.75rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <label for="subject_id" style="font-weight:700;">Select Subject</label>
+        {% if subjects|length > 4 %}
+        <div class="table-search-wrap" style="max-width:260px; flex:0 1 260px;">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="subject-filter-input" class="form-control table-search-input" placeholder="Filter subjects..." aria-label="Filter subjects" />
+        </div>
+        {% endif %}
+      </div>
+
+      <div id="subject-select-wrap" style="margin-top:0.5rem;">
+        <select id="subject_id" name="subject_id" required class="form-control" {% if not subjects %}disabled{% endif %}>
+          <option value="" selected disabled>Select a subject</option>
+          {% for subject in subjects %}
+          <option value="{{ subject.id }}">{{ subject.subject_code }} — {{ subject.subject_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if subjects %}
+      <div class="subject-picker-grid" id="subject-picker-grid" hidden>
         {% for subject in subjects %}
-        <option value="{{ subject.id }}">{{ subject.subject_code }} — {{ subject.subject_name }}</option>
+        <button
+          type="button"
+          class="subject-option-card"
+          data-subject-id="{{ subject.id }}"
+          data-subject-label="{{ subject.subject_code }} — {{ subject.subject_name }}"
+          data-search="{{ (subject.subject_code ~ ' ' ~ subject.subject_name)|lower }}"
+          aria-pressed="false"
+        >
+          <span class="subject-option-code">{{ subject.subject_code }}</span>
+          <span class="subject-option-name">{{ subject.subject_name }}</span>
+          <span class="subject-option-check" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+        </button>
         {% endfor %}
-      </select>
+      </div>
+      {% endif %}
     </div>
+
     {% if not subjects %}
-    <p class="card-subtitle" role="status">
+    <p class="empty-state" role="status">
       No active subjects are available. Ask an administrator to activate a subject before starting a session.
     </p>
+    {% else %}
+    <div class="session-preview-bar" id="session-preview-bar">
+      <div>
+        <strong>Selected:</strong>
+        <span id="selected-subject-preview" class="muted">Choose a subject card above to begin</span>
+      </div>
+      <span class="status-badge is-info" id="camera-readiness-badge">
+        <i class="fa-solid fa-video"></i> Ready when you are
+      </span>
+    </div>
     {% endif %}
-    <div class="btn-group">
-      <button type="submit" class="btn btn-success" {% if not subjects %}disabled{% endif %}>
+
+    <div class="btn-group btn-group-inline" style="justify-content:flex-start;">
+      <button type="submit" id="start-session-btn" class="btn btn-success btn-auto" data-loading-text="Starting session..." {% if not subjects %}disabled{% endif %}>
         <i class="fa-solid fa-play"></i> Start Session
       </button>
-      <a href="{{ url_for('home') }}" class="btn btn-outline">
+      <a href="{{ url_for('home') }}" class="btn btn-outline btn-auto">
         <i class="fa-solid fa-arrow-left"></i> Back
       </a>
     </div>
   </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const select = document.getElementById("subject_id");
+    const selectWrap = document.getElementById("subject-select-wrap");
+    const grid = document.getElementById("subject-picker-grid");
+    const preview = document.getElementById("selected-subject-preview");
+    const startBtn = document.getElementById("start-session-btn");
+    const filterInput = document.getElementById("subject-filter-input");
+    const cameraBadge = document.getElementById("camera-readiness-badge");
+
+    if (cameraBadge && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)) {
+      cameraBadge.className = "status-badge is-danger";
+      cameraBadge.innerHTML = "<i class='fa-solid fa-triangle-exclamation'></i> Camera API unavailable (use localhost or HTTPS)";
+    }
+
+    if (!select || !grid) return;
+
+    // Enhance select into interactive card grid while keeping <select> for form submission
+    grid.hidden = false;
+    selectWrap.hidden = true;
+    const cards = Array.from(grid.querySelectorAll(".subject-option-card"));
+
+    function selectSubject(id) {
+      select.value = String(id);
+      let chosenLabel = "";
+      cards.forEach(function (card) {
+        const active = card.dataset.subjectId === String(id);
+        card.classList.toggle("is-selected", active);
+        card.setAttribute("aria-pressed", String(active));
+        if (active) chosenLabel = card.dataset.subjectLabel || "";
+      });
+      if (preview) {
+        preview.textContent = chosenLabel || "Choose a subject card above to begin";
+        preview.classList.toggle("muted", !chosenLabel);
+      }
+      if (startBtn) {
+        startBtn.disabled = !chosenLabel;
+      }
+    }
+
+    cards.forEach(function (card) {
+      card.addEventListener("click", function () {
+        selectSubject(card.dataset.subjectId);
+      });
+    });
+
+    if (startBtn && !select.value) {
+      startBtn.disabled = true;
+    }
+
+    if (filterInput) {
+      filterInput.addEventListener("input", function () {
+        const q = filterInput.value.trim().toLowerCase();
+        cards.forEach(function (card) {
+          const text = card.dataset.search || "";
+          card.hidden = Boolean(q) && text.indexOf(q) === -1;
+        });
+      });
+    }
+  })();
+</script>
 {% endblock %}
