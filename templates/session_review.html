@@ -9,22 +9,34 @@
     <strong>{{ class_session.subject.subject_code }} — {{ class_session.subject.subject_name }}</strong>
   </p>
 
-  <div class="table-container">
-    <table class="table">
-      <tbody>
-        <tr><th>Date</th><td>{{ class_session.session_date.strftime('%A, %d %B %Y') }}</td></tr>
-        <tr><th>Start time</th><td>{{ class_session.start_time }}</td></tr>
-        <tr><th>End time</th><td>{{ class_session.end_time or '—' }}</td></tr>
-        <tr>
-          <th>Status</th>
-          <td><span class="role-badge">{{ class_session.status }}</span></td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="info-tile-grid">
+    <div class="info-tile">
+      <div class="info-label">Session Date</div>
+      <div class="info-value" style="font-size:1rem;">{{ class_session.session_date.strftime('%d %b %Y') }}</div>
+      <div class="info-sub">{{ class_session.start_time }}{% if class_session.end_time %} – {{ class_session.end_time }}{% endif %}</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Session Status</div>
+      <div class="info-value" style="font-size:1rem;">
+        <span class="status-badge is-{{ class_session.status }}">{{ class_session.status }}</span>
+      </div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Selected Present</div>
+      <div class="info-value" id="review-present-count" style="color:var(--success);">0</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Will Mark Absent</div>
+      <div class="info-value" id="review-absent-count" style="color:var(--danger);">0</div>
+    </div>
+    <div class="info-tile">
+      <div class="info-label">Pending Detections</div>
+      <div class="info-value" id="review-pending-count">{{ pending_detections|length }}</div>
+    </div>
   </div>
 </div>
 
-<div class="card card-wide">
+<div class="card card-wide" style="margin-top:1.5rem;">
   <h2 class="card-title" style="text-align:left;">Pending Unknown/Uncertain Detections</h2>
   {% if pending_detections %}
   <div class="table-container">
@@ -53,10 +65,10 @@
           <td>{{ detection.confidence if detection.confidence is not none else '—' }}</td>
           <td>
             <div class="btn-group">
-              <form method="post" action="{{ url_for('resolve_session_detection', session_id=class_session.id, detection_id=detection.id) }}">
+              <form method="post" action="{{ url_for('resolve_session_detection', session_id=class_session.id, detection_id=detection.id) }}" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <input type="hidden" name="action" value="assign" />
-                <select name="student_id" required class="form-control" aria-label="Assign detection to student">
+                <select name="student_id" required class="form-control" aria-label="Assign detection to student" style="flex:1; min-width:160px;">
                   <option value="" selected disabled>Select student</option>
                   {% for student in students %}
                   <option value="{{ student.id }}" {% if detection.suggested_student_id == student.id %}selected{% endif %}>
@@ -64,12 +76,12 @@
                   </option>
                   {% endfor %}
                 </select>
-                <button type="submit" class="btn btn-primary btn-auto">Assign</button>
+                <button type="submit" class="btn btn-primary btn-auto" data-loading-text="Assigning...">Assign</button>
               </form>
               <form method="post" action="{{ url_for('resolve_session_detection', session_id=class_session.id, detection_id=detection.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <input type="hidden" name="action" value="dismiss" />
-                <button type="submit" class="btn btn-outline btn-auto">Dismiss</button>
+                <button type="submit" class="btn btn-outline btn-auto" data-loading-text="Dismissing...">Dismiss</button>
               </form>
             </div>
           </td>
@@ -79,91 +91,243 @@
     </table>
   </div>
   {% else %}
-  <p>No pending detections to review.</p>
+  <p class="empty-state" style="margin-bottom:0;">No pending detections to review.</p>
   {% endif %}
 </div>
 
-<div class="card card-wide">
+<div class="card card-wide" style="margin-top:1.5rem;">
   <h2 class="card-title" style="text-align:left;">Student Attendance Roster</h2>
   {% if class_session.status == 'active' %}
   <p class="card-subtitle" style="text-align:left;">
-    Unmarked students are not absent unless and until you finalize this session.
+    Unmarked students are not absent unless and until you finalize this session. Toggle checkboxes below to adjust before finalizing.
   </p>
   {% endif %}
 
-  <form method="post" action="{{ url_for('finalize_session', session_id=class_session.id) }}">
+  <form
+    method="post"
+    action="{{ url_for('finalize_session', session_id=class_session.id) }}"
+    id="finalize-session-form"
+    data-dynamic-confirm="confirmFinalizeIfPending"
+    data-confirm-title="Pending Detections Remaining"
+    data-confirm-label="Finalize Anyway"
+    data-confirm-variant="primary"
+  >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
     {% if students %}
+    <div class="table-toolbar" data-table-toolbar data-table-target="roster-table">
+      <div class="table-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" class="form-control table-search-input" data-table-search placeholder="Search student or batch..." aria-label="Search roster" />
+        <button type="button" class="table-search-clear" data-table-clear aria-label="Clear search" hidden><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="filter-chip-group" data-filter-group="status" role="group" aria-label="Filter by selection">
+        <button type="button" class="filter-chip is-active" data-filter-value="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-chip" data-filter-value="present" aria-pressed="false">Present</button>
+        <button type="button" class="filter-chip" data-filter-value="absent" aria-pressed="false">Unmarked / Absent</button>
+      </div>
+      <span class="table-meta-count" data-table-count></span>
+    </div>
+
+    <div class="btn-group btn-group-inline" style="justify-content:flex-start; margin-bottom:0.85rem;">
+      <button type="button" class="btn btn-outline btn-small" id="mark-visible-present">
+        <i class="fa-solid fa-check-double"></i> Mark Visible Present
+      </button>
+      <button type="button" class="btn btn-outline btn-small" id="clear-visible-present">
+        <i class="fa-regular fa-square"></i> Clear Visible
+      </button>
+      <button type="button" class="btn btn-outline btn-small" id="reset-roster-selection">
+        <i class="fa-solid fa-rotate-left"></i> Reset
+      </button>
+    </div>
+
     <div class="table-container">
-      <table class="table">
+      <table class="table" id="roster-table">
         <thead>
           <tr>
             <th>Present</th>
-            <th>Student</th>
-            <th>Class</th>
-            <th>Current status</th>
+            <th data-sort="text">Student</th>
+            <th data-sort="text">Class</th>
+            <th data-sort="text">Recorded</th>
+            <th>Preview After Finalize</th>
           </tr>
         </thead>
         <tbody>
           {% for student in students %}
           {% set attendance = attendance_by_student.get(student.id) %}
-          <tr>
+          {% set is_present = attendance and attendance.status == 'present' %}
+          <tr
+            class="roster-row {{ 'is-present' if is_present else 'is-absent' }}"
+            data-filter-status="{{ 'present' if is_present else 'absent' }}"
+            data-initial-present="{{ 'true' if is_present else 'false' }}"
+          >
             <td>
               <input
                 type="checkbox"
+                class="roster-checkbox"
                 name="present_student_ids"
                 value="{{ student.id }}"
                 aria-label="Mark {{ student.name }} present"
-                {% if attendance and attendance.status == 'present' %}checked{% endif %}
+                {% if is_present %}checked{% endif %}
               />
             </td>
-            <td>{{ student.name }}</td>
+            <td><strong>{{ student.name }}</strong></td>
             <td>{{ student.batch.name }}</td>
             <td>{{ attendance.status if attendance else 'Not marked' }}</td>
+            <td class="roster-preview-cell">
+              <span class="status-badge {{ 'is-present' if is_present else 'is-absent' }}">
+                {{ 'Present' if is_present else 'Absent' }}
+              </span>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    <p class="empty-state" data-table-empty="roster-table" hidden>No students match the current filter.</p>
     {% else %}
-    <p>No students are registered.</p>
+    <p class="empty-state">No students are registered.</p>
     {% endif %}
-    <button type="submit" class="btn btn-success" {% if class_session.status == 'cancelled' %}disabled{% endif %}>
-      Finalize Session
+    <button type="submit" class="btn btn-success btn-auto" data-loading-text="Finalizing..." {% if class_session.status == 'cancelled' %}disabled{% endif %}>
+      <i class="fa-solid fa-check"></i> Finalize Session
     </button>
   </form>
 </div>
 
-<div class="card card-wide">
-  <h2 class="card-title" style="text-align:left;">Cancel Session</h2>
-  {% if class_session.status == 'active' %}
-  <form
-    method="post"
-    action="{{ url_for('cancel_session', session_id=class_session.id) }}"
-    onsubmit="return confirm('Cancel this active session?');"
-  >
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-    <button type="submit" class="btn btn-outline">Cancel Session</button>
-  </form>
-  {% elif class_session.status == 'cancelled' %}
-  <button type="button" class="btn btn-outline" disabled>Session Cancelled</button>
-  {% else %}
-  <p>This session is already completed.</p>
-  {% endif %}
-</div>
+<div class="card card-wide" style="margin-top:1.5rem;">
+  <h2 class="card-title" style="text-align:left;">Session Controls</h2>
+  <div class="btn-group btn-group-inline" style="justify-content:flex-start;">
+    {% if class_session.status == 'active' %}
+    <form
+      method="post"
+      action="{{ url_for('cancel_session', session_id=class_session.id) }}"
+      data-confirm="Cancel this active session? No absences will be recorded."
+      data-confirm-title="Cancel Active Session"
+      data-confirm-label="Cancel Session"
+      data-confirm-variant="danger"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-outline btn-auto">Cancel Session</button>
+    </form>
+    {% elif class_session.status == 'cancelled' %}
+    <button type="button" class="btn btn-outline btn-auto" disabled>Session Cancelled</button>
+    {% else %}
+    <span class="status-badge is-completed"><i class="fa-solid fa-circle-check"></i> This session is completed</span>
+    {% endif %}
 
-{% if current_user.role == 'Admin' %}
-<div class="card card-wide">
-  <h2 class="card-title" style="text-align:left;">Delete Session</h2>
-  <form
-    method="post"
-    action="{{ url_for('delete_session', session_id=class_session.id) }}"
-    onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
-  >
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-    <input type="hidden" name="next" value="{{ url_for('daily_attendance') }}" />
-    <button type="submit" class="btn btn-danger btn-auto">Delete Session</button>
-  </form>
+    {% if current_user.role == 'Admin' %}
+    <form
+      method="post"
+      action="{{ url_for('delete_session', session_id=class_session.id) }}"
+      data-confirm="Permanently delete this session? Its linked attendance records and review items will also be permanently removed."
+      data-confirm-title="Delete Class Session"
+      data-confirm-label="Delete Permanently"
+      data-confirm-variant="danger"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="next" value="{{ url_for('daily_attendance') }}" />
+      <button type="submit" class="btn btn-danger btn-auto">
+        <i class="fa-solid fa-trash"></i> Delete Session
+      </button>
+    </form>
+    {% endif %}
+  </div>
 </div>
-{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.confirmFinalizeIfPending = function () {
+    const pending = {{ pending_detections|length }};
+    if (pending > 0) {
+      return "There are still " + pending + " pending unknown/uncertain detection(s) in the review queue. Finalize this session anyway?";
+    }
+    return null;
+  };
+
+  (function () {
+    const rosterTable = document.getElementById("roster-table");
+    const presentCountEl = document.getElementById("review-present-count");
+    const absentCountEl = document.getElementById("review-absent-count");
+    if (!rosterTable || !rosterTable.tBodies.length) return;
+
+    const rows = Array.from(rosterTable.tBodies[0].rows);
+
+    function syncRosterUI() {
+      let present = 0;
+      let absent = 0;
+      rows.forEach(function (row) {
+        const cb = row.querySelector(".roster-checkbox");
+        const checked = cb ? cb.checked : false;
+        if (checked) present += 1; else absent += 1;
+
+        row.classList.toggle("is-present", checked);
+        row.classList.toggle("is-absent", !checked);
+        row.dataset.filterStatus = checked ? "present" : "absent";
+
+        const badge = row.querySelector(".roster-preview-cell .status-badge");
+        if (badge) {
+          badge.className = "status-badge " + (checked ? "is-present" : "is-absent");
+          badge.textContent = checked ? "Present" : "Absent";
+        }
+      });
+
+      if (presentCountEl) presentCountEl.textContent = String(present);
+      if (absentCountEl) absentCountEl.textContent = String(absent);
+    }
+
+    rows.forEach(function (row) {
+      const cb = row.querySelector(".roster-checkbox");
+      if (cb) {
+        cb.addEventListener("change", syncRosterUI);
+      }
+      row.addEventListener("click", function (event) {
+        if (event.target.closest("input, a, button, select")) return;
+        if (cb) {
+          cb.checked = !cb.checked;
+          syncRosterUI();
+        }
+      });
+    });
+
+    const markVisibleBtn = document.getElementById("mark-visible-present");
+    const clearVisibleBtn = document.getElementById("clear-visible-present");
+    const resetBtn = document.getElementById("reset-roster-selection");
+
+    if (markVisibleBtn) {
+      markVisibleBtn.addEventListener("click", function () {
+        rows.forEach(function (row) {
+          if (!row.hidden) {
+            const cb = row.querySelector(".roster-checkbox");
+            if (cb) cb.checked = true;
+          }
+        });
+        syncRosterUI();
+      });
+    }
+
+    if (clearVisibleBtn) {
+      clearVisibleBtn.addEventListener("click", function () {
+        rows.forEach(function (row) {
+          if (!row.hidden) {
+            const cb = row.querySelector(".roster-checkbox");
+            if (cb) cb.checked = false;
+          }
+        });
+        syncRosterUI();
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        rows.forEach(function (row) {
+          const cb = row.querySelector(".roster-checkbox");
+          if (cb) cb.checked = row.dataset.initialPresent === "true";
+        });
+        syncRosterUI();
+      });
+    }
+
+    syncRosterUI();
+  })();
+</script>
 {% endblock %}
