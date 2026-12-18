@@ -18,6 +18,7 @@ static/attendance/
 static/generated_analytics/
 Photos/
 .vscode/
+.github/
 .idea/
 .pytest_cache/
 .coverage
