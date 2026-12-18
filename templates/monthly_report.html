@@ -3,25 +3,30 @@
 {% block title %}Monthly Attendance Report{% endblock %}
 
 {% block content %}
+{% set month_names = {
+  1: 'January', 2: 'February', 3: 'March', 4: 'April',
+  5: 'May', 6: 'June', 7: 'July', 8: 'August',
+  9: 'September', 10: 'October', 11: 'November', 12: 'December'
+} %}
 <div class="card card-wide">
   <h1 class="card-title" style="text-align:left;">Monthly Attendance Report</h1>
   <p class="card-subtitle" style="text-align:left;">
     Only finalized (completed) class sessions are counted in attendance totals and percentages.
   </p>
 
-  <form method="get" action="{{ url_for('monthly_report') }}" class="btn-group">
-    <div>
-      <label for="report-month">Month</label>
+  <form method="get" action="{{ url_for('monthly_report') }}" class="filter-bar">
+    <label>
+      Month
       <select id="report-month" name="month">
         {% for month_number in range(1, 13) %}
         <option value="{{ month_number }}" {% if month == month_number %}selected{% endif %}>
-          {{ month_number }}
+          {{ month_names[month_number] }}
         </option>
         {% endfor %}
       </select>
-    </div>
-    <div>
-      <label for="report-year">Year</label>
+    </label>
+    <label>
+      Year
       <select id="report-year" name="year">
         {% for report_year in report_years %}
         <option value="{{ report_year }}" {% if year == report_year %}selected{% endif %}>
@@ -29,23 +34,27 @@
         </option>
         {% endfor %}
       </select>
-    </div>
-    <button type="submit" class="btn btn-primary btn-auto">Apply Filters</button>
-    <a class="btn btn-outline btn-auto" href="{{ export_url }}">Export CSV</a>
+    </label>
+    <button type="submit" class="btn btn-primary btn-auto">
+      <i class="fa-solid fa-filter"></i> Apply Filters
+    </button>
+    <a class="btn btn-outline btn-auto" href="{{ export_url }}">
+      <i class="fa-solid fa-file-csv"></i> Export CSV
+    </a>
   </form>
 
   <div class="info-tile-grid" style="margin-top:1.25rem;">
     <div class="info-tile">
       <div class="info-label">Held Sessions</div>
-      <div class="info-value">{{ data.total_held_sessions }}</div>
+      <div class="info-value" data-count-up>{{ data.total_held_sessions }}</div>
     </div>
     <div class="info-tile">
       <div class="info-label">Registered Students</div>
-      <div class="info-value">{{ data.total_students }}</div>
+      <div class="info-value" data-count-up>{{ data.total_students }}</div>
     </div>
     <div class="info-tile">
       <div class="info-label">Overall Class Attendance</div>
-      <div class="info-value">
+      <div class="info-value" data-count-up>
         {% if data.overall_class_percentage is not none %}
         {{ data.overall_class_percentage }}%
         {% else %}
@@ -56,9 +65,9 @@
   </div>
 </div>
 
-<div class="card card-wide">
+<div class="card card-wide" style="margin-top:1.5rem;">
   <h2 class="card-title" style="text-align:left;">Subject-wise Class Summary</h2>
-  <div class="table-container">
+  <div class="table-container" style="margin-bottom:0;">
     <table class="table">
       <thead>
         <tr>
@@ -78,9 +87,15 @@
           <td>{{ summary.total_possible }}</td>
           <td>
             {% if summary.class_percentage is not none %}
-            {{ summary.class_percentage }}%
+            {% set rate_cls = 'rate-high' if summary.class_percentage >= 75 else ('rate-mid' if summary.class_percentage >= 50 else 'rate-low') %}
+            <div class="mini-progress">
+              <div class="mini-progress-track">
+                <div class="mini-progress-fill {{ rate_cls }}" style="width: {{ summary.class_percentage }}%;"></div>
+              </div>
+              <span class="rate-pill {{ rate_cls }}">{{ summary.class_percentage }}%</span>
+            </div>
             {% else %}
-            N/A
+            <span class="muted">N/A</span>
             {% endif %}
           </td>
         </tr>
@@ -92,19 +107,35 @@
   </div>
 </div>
 
-<div class="card card-wide">
+<div class="card card-wide" style="margin-top:1.5rem;">
   <h2 class="card-title" style="text-align:left;">Per-student Attendance Matrix</h2>
-  <div class="table-container">
-    <table class="table">
+  {% if data.student_rows %}
+  <div class="table-toolbar" data-table-toolbar data-table-target="monthly-matrix-table">
+    <div class="table-search-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" class="form-control table-search-input" data-table-search placeholder="Search student..." aria-label="Search student in monthly matrix" />
+      <button type="button" class="table-search-clear" data-table-clear aria-label="Clear search" hidden><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="filter-chip-group" data-filter-group="standing" role="group" aria-label="Filter by attendance threshold">
+      <button type="button" class="filter-chip is-active" data-filter-value="all" aria-pressed="true">All</button>
+      <button type="button" class="filter-chip" data-filter-value="good" aria-pressed="false">75% &amp; Above</button>
+      <button type="button" class="filter-chip" data-filter-value="low" aria-pressed="false">Below 75%</button>
+    </div>
+    <span class="table-meta-count" data-table-count></span>
+  </div>
+  {% endif %}
+
+  <div class="table-container" style="margin-bottom:0;">
+    <table class="table" id="monthly-matrix-table">
       <thead>
         <tr>
-          <th rowspan="2">Student</th>
+          <th rowspan="2" data-sort="text" data-sort-col="0">Student</th>
           {% for subject in data.subjects %}
           <th colspan="2">{{ subject.subject_code }}</th>
           {% endfor %}
-          <th rowspan="2">Total Attended</th>
-          <th rowspan="2">Total Held</th>
-          <th rowspan="2">Overall</th>
+          <th rowspan="2" data-sort="number" data-sort-col="{{ 1 + data.subjects|length * 2 }}">Total Attended</th>
+          <th rowspan="2" data-sort="number" data-sort-col="{{ 2 + data.subjects|length * 2 }}">Total Held</th>
+          <th rowspan="2" data-sort="number" data-sort-col="{{ 3 + data.subjects|length * 2 }}">Overall</th>
         </tr>
         <tr>
           {% for subject in data.subjects %}
@@ -115,25 +146,30 @@
       </thead>
       <tbody>
         {% for row in data.student_rows %}
-        <tr>
-          <td>{{ row.student.name }}</td>
+        {% set standing = 'good' if (row.overall_percentage is not none and row.overall_percentage >= 75) else ('low' if row.overall_percentage is not none else 'none') %}
+        <tr data-filter-standing="{{ standing }}">
+          <td><strong>{{ row.student.name }}</strong></td>
           {% for cell in row.subjects %}
           <td>{{ cell.attended }} / {{ cell.held }}</td>
           <td>
             {% if cell.percentage is not none %}
-            {{ cell.percentage }}%
+            <span class="rate-pill {% if cell.percentage >= 75 %}rate-high{% elif cell.percentage >= 50 %}rate-mid{% else %}rate-low{% endif %}">
+              {{ cell.percentage }}%
+            </span>
             {% else %}
-            N/A
+            <span class="muted">N/A</span>
             {% endif %}
           </td>
           {% endfor %}
-          <td>{{ row.total_attended }}</td>
-          <td>{{ row.total_held }}</td>
-          <td>
+          <td data-sort-value="{{ row.total_attended }}">{{ row.total_attended }}</td>
+          <td data-sort-value="{{ row.total_held }}">{{ row.total_held }}</td>
+          <td data-sort-value="{{ row.overall_percentage if row.overall_percentage is not none else '' }}">
             {% if row.overall_percentage is not none %}
-            {{ row.overall_percentage }}%
+            <span class="rate-pill {% if row.overall_percentage >= 75 %}rate-high{% elif row.overall_percentage >= 50 %}rate-mid{% else %}rate-low{% endif %}">
+              {{ row.overall_percentage }}%
+            </span>
             {% else %}
-            N/A
+            <span class="muted">N/A</span>
             {% endif %}
           </td>
         </tr>
@@ -143,5 +179,6 @@
       </tbody>
     </table>
   </div>
+  <p class="empty-state" data-table-empty="monthly-matrix-table" hidden style="margin-top:0.75rem; margin-bottom:0;">No students match the selected filter.</p>
 </div>
 {% endblock %}
