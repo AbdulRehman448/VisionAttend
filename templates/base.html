@@ -43,7 +43,7 @@
       <a href="{{ url_for('daily_attendance') }}" class="{% if request.endpoint in ['daily_attendance', 'daily_attendance_export', 'attendance_archive', 'attendance_day', 'export_dashboard'] %}active{% endif %}">Daily</a>
       <a href="{{ url_for('monthly_report') }}" class="{% if request.endpoint in ['monthly_report', 'monthly_report_export'] %}active{% endif %}">Monthly</a>
       <a href="{{ url_for('list_students') }}" class="{% if request.endpoint in ['list_students', 'new_student', 'edit_student', 'delete_student'] %}active{% endif %}">Students</a>
-      <a href="{{ url_for('list_subjects') }}" class="{% if request.endpoint in ['list_subjects', 'new_subject', 'toggle_subject'] %}active{% endif %}">Subjects</a>
+      <a href="{{ url_for('list_subjects') }}" class="{% if request.endpoint in ['list_subjects', 'new_subject', 'toggle_subject', 'delete_subject'] %}active{% endif %}">Subjects</a>
       {% endif %}
       <a href="{{ url_for('change_password') }}">Password</a>
 
@@ -119,97 +119,21 @@
     </div>
   </footer>
 
-  <script>
-    const navbarToggle = document.querySelector(".navbar-toggle");
-    const navbarLinks = document.querySelector(".navbar-links");
+  <div id="ui-confirm-modal" class="ui-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ui-confirm-title" aria-describedby="ui-confirm-message" hidden>
+    <div class="ui-modal-dialog">
+      <div id="ui-confirm-icon" class="ui-modal-icon is-danger" aria-hidden="true">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <h2 id="ui-confirm-title" class="ui-modal-title">Confirm Action</h2>
+      <p id="ui-confirm-message" class="ui-modal-message"></p>
+      <div class="ui-modal-actions">
+        <button id="ui-confirm-cancel" type="button" class="btn btn-outline btn-auto">Cancel</button>
+        <button id="ui-confirm-accept" type="button" class="btn btn-danger btn-auto">Confirm</button>
+      </div>
+    </div>
+  </div>
 
-    function setNavbarOpen(isOpen) {
-      navbarLinks.classList.toggle("is-open", isOpen);
-      navbarToggle.setAttribute("aria-expanded", String(isOpen));
-      navbarToggle.setAttribute(
-        "aria-label",
-        isOpen ? "Close navigation menu" : "Open navigation menu"
-      );
-    }
-
-    navbarToggle.addEventListener("click", function () {
-      setNavbarOpen(navbarToggle.getAttribute("aria-expanded") !== "true");
-    });
-
-    navbarLinks.addEventListener("click", function (event) {
-      if (event.target.closest("a") && window.matchMedia("(max-width: 768px)").matches) {
-        setNavbarOpen(false);
-      }
-    });
-
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && navbarToggle.getAttribute("aria-expanded") === "true") {
-        setNavbarOpen(false);
-        navbarToggle.focus();
-      }
-    });
-
-    window.addEventListener("resize", function () {
-      if (window.innerWidth > 768 && navbarToggle.getAttribute("aria-expanded") === "true") {
-        setNavbarOpen(false);
-      }
-    });
-
-    document.querySelectorAll(".flash-msg").forEach(function (message) {
-      const dismissButton = message.querySelector(".flash-dismiss");
-      let removalTimer;
-      const autoDismissTimer = window.setTimeout(dismissMessage, 6000);
-
-      function dismissMessage() {
-        if (message.classList.contains("is-dismissing")) {
-          return;
-        }
-        message.classList.add("is-dismissing");
-        removalTimer = window.setTimeout(function () {
-          message.remove();
-        }, 320);
-      }
-
-      dismissButton.addEventListener("click", function () {
-        window.clearTimeout(autoDismissTimer);
-        dismissMessage();
-      });
-    });
-
-    // Show/hide toggle for password inputs. The button is injected here rather than written
-    // into each template so that with JavaScript disabled there is no dead control on screen --
-    // the field just stays masked, which is the safe default.
-    document.querySelectorAll(".password-field").forEach(function (field) {
-      const input = field.querySelector("input[type='password']");
-      if (!input) {
-        return;
-      }
-
-      const button = document.createElement("button");
-      // Inside a <form>, a button with no type submits it. Without this, clicking "show"
-      // would post the login form instead of revealing the password.
-      button.type = "button";
-      button.className = "password-toggle";
-      button.innerHTML = "<i class='fa-solid fa-eye'></i>";
-      button.setAttribute("aria-label", "Show password");
-      button.title = "Show password";
-
-      button.addEventListener("click", function () {
-        const revealed = input.type === "text";
-        input.type = revealed ? "password" : "text";
-        button.innerHTML = revealed
-          ? "<i class='fa-solid fa-eye'></i>"
-          : "<i class='fa-solid fa-eye-slash'></i>";
-        const label = revealed ? "Show password" : "Hide password";
-        button.setAttribute("aria-label", label);
-        button.title = label;
-        // Clicking moves focus to the button; hand it back so typing can continue.
-        input.focus();
-      });
-
-      field.appendChild(button);
-    });
-  </script>
+  <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
 
   {% block scripts %}{% endblock %}
 </body>
