@@ -5,13 +5,13 @@
 {% block content %}
 <div class="card card-wide">
   <h1 class="card-title" style="text-align:left;">Daily Attendance</h1>
-  <form method="get" action="{{ url_for('daily_attendance') }}" class="btn-group">
-    <div>
-      <label for="report-date">Date</label>
+  <form method="get" action="{{ url_for('daily_attendance') }}" class="filter-bar">
+    <label>
+      Date
       <input id="report-date" type="date" name="date" value="{{ target_date.isoformat() }}" required>
-    </div>
-    <div>
-      <label for="subject-filter">Subject</label>
+    </label>
+    <label>
+      Subject
       <select id="subject-filter" name="subject_id">
         <option value="">All subjects</option>
         {% for subject in subjects %}
@@ -20,74 +20,112 @@
         </option>
         {% endfor %}
       </select>
-    </div>
-    <button type="submit" class="btn btn-primary btn-auto">Apply Filters</button>
-    <a class="btn btn-outline btn-auto" href="{{ export_url }}">Export CSV</a>
+    </label>
+    <button type="submit" class="btn btn-primary btn-auto">
+      <i class="fa-solid fa-filter"></i> Apply Filters
+    </button>
+    <a class="btn btn-outline btn-auto" href="{{ export_url }}">
+      <i class="fa-solid fa-file-csv"></i> Export CSV
+    </a>
   </form>
 </div>
 
 {% if data.sessions %}
   {% for block in data.sessions %}
   {% set session = block.session %}
-  <div class="card card-wide">
-    <h2 class="card-title" style="text-align:left;">
-      {{ block.subject.subject_code }} — {{ block.subject.subject_name }}
-    </h2>
-    <p class="card-subtitle" style="text-align:left;">
-      {{ session.session_date.strftime('%A, %d %B %Y') }} ·
-      {{ session.start_time }}{% if session.end_time %} – {{ session.end_time }}{% endif %}
-      · <span class="role-badge">{{ session.status }}</span>
-    </p>
-    <p class="card-subtitle" style="text-align:left;">
-      Present: {{ block.present_count }} · Absent: {{ block.absent_count }} · Unmarked: {{ block.unmarked_count }}
-    </p>
-
-    <div class="table-container">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Student</th>
-            <th>Status</th>
-            <th>Check-in time</th>
-            <th>Confidence</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in block.rows %}
-          <tr>
-            <td>{{ row.student.name }}</td>
-            <td><span class="role-badge">{{ row.status }}</span></td>
-            <td>{{ row.check_in_time }}</td>
-            <td>{{ row.confidence|round(4) if row.confidence is not none else '—' }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <div class="card card-wide" style="margin-top:1.5rem;">
+    <div class="collapsible-header">
+      <div>
+        <h2 class="card-title" style="text-align:left; margin-bottom:0.25rem;">
+          {{ block.subject.subject_code }} — {{ block.subject.subject_name }}
+        </h2>
+        <p class="card-subtitle" style="text-align:left; margin-bottom:0.4rem;">
+          {{ session.session_date.strftime('%A, %d %B %Y') }} ·
+          {{ session.start_time }}{% if session.end_time %} – {{ session.end_time }}{% endif %}
+          · <span class="status-badge is-{{ session.status }}">{{ session.status }}</span>
+        </p>
+        <p class="card-subtitle" style="text-align:left; margin-bottom:0;">
+          Present: <strong>{{ block.present_count }}</strong> · Absent: <strong>{{ block.absent_count }}</strong> · Unmarked: <strong>{{ block.unmarked_count }}</strong>
+        </p>
+      </div>
+      <button type="button" class="collapse-btn" data-collapse-toggle="daily-session-{{ session.id }}" aria-expanded="true">
+        <i class="fa-solid fa-chevron-down"></i> Toggle
+      </button>
     </div>
 
-    <a class="btn btn-outline" href="{{ url_for('review_session', session_id=session.id) }}">
-      Review / Edit Session
-    </a>
-    {% if current_user.role == 'Admin' %}
-    <form
-      method="post"
-      action="{{ url_for('delete_session', session_id=session.id) }}"
-      onsubmit="return confirm('Permanently delete this session? Its linked attendance records and review items will also be permanently removed.');"
-    >
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <input
-        type="hidden"
-        name="next"
-        value="{{ url_for('daily_attendance', date=target_date.isoformat(), subject_id=selected_subject_id or '') }}"
-      />
-      <button type="submit" class="btn btn-danger btn-auto">Delete</button>
-    </form>
-    {% endif %}
+    <div id="daily-session-{{ session.id }}">
+      <div class="table-toolbar" data-table-toolbar data-table-target="daily-table-{{ session.id }}">
+        <div class="table-search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" class="form-control table-search-input" data-table-search placeholder="Search student..." aria-label="Search students in session" />
+          <button type="button" class="table-search-clear" data-table-clear aria-label="Clear search" hidden><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="filter-chip-group" data-filter-group="status" role="group" aria-label="Filter attendance status">
+          <button type="button" class="filter-chip is-active" data-filter-value="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-chip" data-filter-value="present" aria-pressed="false">Present</button>
+          <button type="button" class="filter-chip" data-filter-value="absent" aria-pressed="false">Absent</button>
+          <button type="button" class="filter-chip" data-filter-value="unmarked" aria-pressed="false">Unmarked</button>
+        </div>
+        <span class="table-meta-count" data-table-count></span>
+      </div>
+
+      <div class="table-container">
+        <table class="table" id="daily-table-{{ session.id }}">
+          <thead>
+            <tr>
+              <th data-sort="text">Student</th>
+              <th data-sort="text">Status</th>
+              <th data-sort="text">Check-in time</th>
+              <th data-sort="number">Confidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in block.rows %}
+            <tr data-filter-status="{{ row.status }}">
+              <td><strong>{{ row.student.name }}</strong></td>
+              <td><span class="status-badge is-{{ row.status }}">{{ row.status }}</span></td>
+              <td>{{ row.check_in_time }}</td>
+              <td data-sort-value="{{ row.confidence if row.confidence is not none else '' }}">
+                {{ row.confidence|round(4) if row.confidence is not none else '—' }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="empty-state" data-table-empty="daily-table-{{ session.id }}" hidden>No students match the selected filter.</p>
+
+      <div class="btn-group btn-group-inline" style="justify-content:flex-start;">
+        <a class="btn btn-outline btn-auto" href="{{ url_for('review_session', session_id=session.id) }}">
+          <i class="fa-solid fa-sliders"></i> Review / Edit Session
+        </a>
+        {% if current_user.role == 'Admin' %}
+        <form
+          method="post"
+          action="{{ url_for('delete_session', session_id=session.id) }}"
+          data-confirm="Permanently delete this session? Its linked attendance records and review items will also be permanently removed."
+          data-confirm-title="Delete Class Session"
+          data-confirm-label="Delete"
+          data-confirm-variant="danger"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input
+            type="hidden"
+            name="next"
+            value="{{ url_for('daily_attendance', date=target_date.isoformat(), subject_id=selected_subject_id or '') }}"
+          />
+          <button type="submit" class="btn btn-danger btn-auto">
+            <i class="fa-solid fa-trash"></i> Delete
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
   </div>
   {% endfor %}
 {% else %}
-<div class="card card-wide">
-  <p>No class sessions were found for {{ target_date.isoformat() }} with the selected filters.</p>
+<div class="card card-wide" style="margin-top:1.5rem;">
+  <p class="empty-state" style="margin-bottom:0;">No class sessions were found for {{ target_date.isoformat() }} with the selected filters.</p>
 </div>
 {% endif %}
 {% endblock %}
