@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Subjects — AttendIQ{% endblock %}
+{% block title %}Subjects — VisionAttend{% endblock %}
 
 {% block content %}
 <div class="card card-wide">
@@ -18,50 +18,67 @@
       <input type="text" id="subject_name" name="subject_name" placeholder="e.g. Deep Learning" required maxlength="120" class="form-control">
     </div>
     <div>
-      <button type="submit" class="btn btn-primary btn-auto">
+      <button type="submit" class="btn btn-primary btn-auto" data-loading-text="Adding...">
         <i class="fa-solid fa-plus"></i> Add Subject
       </button>
     </div>
   </form>
 
   {% if subjects %}
-  <div class="table-container">
-    <table class="table">
+  <div class="table-toolbar" data-table-toolbar data-table-target="subjects-table">
+    <div class="table-search-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" class="form-control table-search-input" data-table-search placeholder="Search subject code or name..." aria-label="Search subjects" />
+      <button type="button" class="table-search-clear" data-table-clear aria-label="Clear search" hidden><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="filter-chip-group" data-filter-group="status" role="group" aria-label="Filter by status">
+      <button type="button" class="filter-chip is-active" data-filter-value="all" aria-pressed="true">All</button>
+      <button type="button" class="filter-chip" data-filter-value="active" aria-pressed="false">Active</button>
+      <button type="button" class="filter-chip" data-filter-value="inactive" aria-pressed="false">Inactive</button>
+    </div>
+    <span class="table-meta-count" data-table-count></span>
+  </div>
+
+  <div class="table-container" style="margin-bottom:0;">
+    <table class="table" id="subjects-table">
       <thead>
         <tr>
-          <th>Code</th>
-          <th>Subject Name</th>
-          <th>Status</th>
+          <th data-sort="text">Code</th>
+          <th data-sort="text">Subject Name</th>
+          <th data-sort="text">Status</th>
           <th>Action</th>
         </tr>
       </thead>
       <tbody>
         {% for subject in subjects %}
-        <tr>
+        <tr data-filter-status="{{ 'active' if subject.is_active else 'inactive' }}">
           <td><strong>{{ subject.subject_code }}</strong></td>
           <td>{{ subject.subject_name }}</td>
           <td>
             {% if subject.is_active %}
-            <span class="role-badge" style="background:#dcfce7; color:#166534;">Active</span>
+            <span class="status-badge is-completed">Active</span>
             {% else %}
-            <span class="role-badge" style="background:#f3f4f6; color:#4b5563;">Inactive</span>
+            <span class="status-badge is-cancelled">Inactive</span>
             {% endif %}
           </td>
           <td>
-            <div class="btn-group">
+            <div class="btn-group btn-group-inline" style="justify-content:flex-start;">
               <form method="post" action="{{ url_for('toggle_subject', subject_id=subject.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="btn btn-outline btn-auto">
+                <button type="submit" class="btn btn-outline btn-small" data-loading-text="Updating...">
                   {% if subject.is_active %}Deactivate{% else %}Activate{% endif %}
                 </button>
               </form>
               <form
                 method="post"
                 action="{{ url_for('delete_subject', subject_id=subject.id) }}"
-                onsubmit="return confirm('Delete {{ subject.subject_code }} — {{ subject.subject_name }}? Any linked sessions and attendance records will also be permanently deleted.');"
+                data-confirm="Delete {{ subject.subject_code }} — {{ subject.subject_name }}? Any linked sessions and attendance records will also be permanently deleted."
+                data-confirm-title="Delete Subject"
+                data-confirm-label="Delete"
+                data-confirm-variant="danger"
               >
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="btn btn-danger btn-auto">Delete</button>
+                <button type="submit" class="btn btn-danger btn-small">Delete</button>
               </form>
             </div>
           </td>
@@ -70,8 +87,9 @@
       </tbody>
     </table>
   </div>
+  <p class="empty-state" data-table-empty="subjects-table" hidden style="margin-top:0.75rem; margin-bottom:0;">No subjects match the selected filter.</p>
   {% else %}
-  <p>No subjects found.</p>
+  <p class="empty-state">No subjects found.</p>
   {% endif %}
 </div>
 {% endblock %}
