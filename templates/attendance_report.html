@@ -39,6 +39,35 @@
       <i class="fa-solid fa-book"></i> Subjects
     </a>
   </div>
+
+  {% set month_names = {
+    1: 'January', 2: 'February', 3: 'March', 4: 'April',
+    5: 'May', 6: 'June', 7: 'July', 8: 'August',
+    9: 'September', 10: 'October', 11: 'November', 12: 'December'
+  } %}
+  <form method="get" action="{{ url_for('monthly_report_export') }}" class="filter-bar" style="margin-top:1.15rem; margin-bottom:0; padding-top:1rem; border-top:1px solid var(--border);">
+    <label>
+      Month
+      <select name="month" aria-label="Export month">
+        {% for month_number in range(1, 13) %}
+        <option value="{{ month_number }}" {% if today.month == month_number %}selected{% endif %}>
+          {{ month_names[month_number] }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Year
+      <select name="year" aria-label="Export year">
+        {% for y in range(today.year + 1, today.year - 4, -1) %}
+        <option value="{{ y }}" {% if today.year == y %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary btn-auto">
+      <i class="fa-solid fa-file-csv"></i> Export Monthly CSV
+    </button>
+  </form>
 </div>
 
 <div class="card card-wide" style="margin-top:1.5rem;">
