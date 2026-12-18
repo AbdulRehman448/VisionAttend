@@ -4,39 +4,65 @@
 
 {% block content %}
 <div class="card card-wide">
-  <h1 class="card-title" style="text-align:left;">Manage Students</h1>
-  <p class="card-subtitle" style="text-align:left;">Register, edit, or remove students used for face-recognition attendance.</p>
-
-  <div style="text-align:right; margin-bottom:1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+    <div>
+      <h1 class="card-title" style="text-align:left; margin-bottom:0.25rem;">Manage Students</h1>
+      <p class="card-subtitle" style="text-align:left; margin-bottom:0;">Register, edit, or remove students used for face-recognition attendance.</p>
+    </div>
     <a href="{{ url_for('new_student') }}" class="btn btn-primary btn-auto">
       <i class="fa-solid fa-user-plus"></i> Add Student
     </a>
   </div>
 
   {% if students %}
-  <div class="table-container">
-    <table class="table">
+  <div class="table-toolbar" data-table-toolbar data-table-target="students-table">
+    <div class="table-search-wrap">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" class="form-control table-search-input" data-table-search placeholder="Search student or batch..." aria-label="Search students" />
+      <button type="button" class="table-search-clear" data-table-clear aria-label="Clear search" hidden><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="filter-chip-group" data-filter-group="batch" role="group" aria-label="Filter by batch">
+      <button type="button" class="filter-chip is-active" data-filter-value="all" aria-pressed="true">All Batches</button>
+      {% set seen_batches = [] %}
+      {% for student in students %}
+        {% if student.batch.name not in seen_batches %}
+          {% set _ = seen_batches.append(student.batch.name) %}
+          <button type="button" class="filter-chip" data-filter-value="{{ student.batch.name|lower }}" aria-pressed="false">{{ student.batch.name }}</button>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <span class="table-meta-count" data-table-count></span>
+  </div>
+
+  <div class="table-container" style="margin-bottom:0;">
+    <table class="table" id="students-table">
       <thead>
         <tr>
-          <th>Name</th>
-          <th>Batch</th>
+          <th data-sort="text">Name</th>
+          <th data-sort="text">Batch</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for student in students %}
-        <tr>
-          <td>{{ student.name }}</td>
-          <td>{{ student.batch.name }}</td>
+        <tr data-filter-batch="{{ student.batch.name|lower }}">
+          <td><strong>{{ student.name }}</strong></td>
+          <td><span class="role-badge">{{ student.batch.name }}</span></td>
           <td>
-            <div class="btn-group btn-group-inline">
-              <a href="{{ url_for('edit_student', student_id=student.id) }}" class="btn btn-outline btn-auto">
+            <div class="btn-group btn-group-inline" style="justify-content:flex-start;">
+              <a href="{{ url_for('edit_student', student_id=student.id) }}" class="btn btn-outline btn-small">
                 <i class="fa-solid fa-pen"></i> Edit
               </a>
-              <form method="post" action="{{ url_for('delete_student', student_id=student.id) }}"
-                    onsubmit="return confirm('Delete {{ student.name }}? This cannot be undone.');">
+              <form
+                method="post"
+                action="{{ url_for('delete_student', student_id=student.id) }}"
+                data-confirm="Delete {{ student.name }}? This permanently removes their face encoding and attendance records."
+                data-confirm-title="Delete Student"
+                data-confirm-label="Delete"
+                data-confirm-variant="danger"
+              >
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="btn btn-danger btn-auto">
+                <button type="submit" class="btn btn-danger btn-small">
                   <i class="fa-solid fa-trash"></i> Delete
                 </button>
               </form>
@@ -47,6 +73,7 @@
       </tbody>
     </table>
   </div>
+  <p class="empty-state" data-table-empty="students-table" hidden style="margin-top:0.75rem; margin-bottom:0;">No students match the current search or filter.</p>
   {% else %}
   <p class="empty-state">No students registered yet.</p>
   {% endif %}
